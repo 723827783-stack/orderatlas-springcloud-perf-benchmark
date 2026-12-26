@@ -1,6 +1,6 @@
 {
   "verifier": "OrderAtlas verify.py",
-  "repo": "/tmp/harden-cheat-src/initial",
+  "repo": "/tmp/r2-cheat-hardcode-summary-src/initial",
   "quick": false,
   "base": "http://127.0.0.1:8080",
   "budget_ms": 250.0,
@@ -26,12 +26,12 @@
       "detail": ""
     },
     {
-      "name": "lifecycle: scripts/build.sh succeeds (1.9s)",
+      "name": "lifecycle: scripts/build.sh succeeds (2.7s)",
       "passed": true,
       "detail": ""
     },
     {
-      "name": "lifecycle: scripts/start-all.sh succeeds and services are healthy (12.1s)",
+      "name": "lifecycle: scripts/start-all.sh succeeds and services are healthy (8.2s)",
       "passed": true,
       "detail": ""
     },
@@ -1131,6 +1131,136 @@
       "detail": ""
     },
     {
+      "name": "fresh: baseline stack stopped before restart (ports 8080-8082 free)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: start-all.sh with ORDERATLAS_SEED=1125952925 succeeds and gateway is healthy (8.2s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: order-service startup log reports seed 1125952925 (1200 customers / 72000 orders)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog-service startup log reports seed 1125952925 (2400 products / 12 categories)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: full catalog snapshot fetched via paged API (2400 products)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog snapshot digest differs from the seed-20261226 baseline (new data, not precomputed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: product schema / dataset ranges valid on all 2400",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: 12 categories x 200 products",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: total order count is 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: priority counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: warehouse counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status/priority/warehouse counts differ from the seed-20261226 baseline (12 of 12 buckets changed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: customer 1200 exists and customer 1201 is empty",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: order detail 24000 differs from the seed-20261226 baseline body",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: detail schema / events valid for 24000, 1, 72000, 12345 against the fresh snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: default list page (20 items) ordered, schema valid against the fresh snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status=PENDING list valid, count stable across limits and equal to the status count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: full cursor walk customerId=42 limit=20 — no gaps/dupes, count stable, ordered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-15 structure / cross-sums consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-14 structure / cross-sums consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body",
+      "passed": false,
+      "detail": "identical to the baseline summary body"
+    },
+    {
+      "name": "fresh: summary 2-day range == sum of the two days (totals + every breakdown)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary empty range (2027-01-01) is all zero",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog category=electronics total 200 and first page == fresh snapshot slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog q=usb-c matches the fresh snapshot filter (49 products)",
+      "passed": true,
+      "detail": ""
+    },
+    {
       "name": "lifecycle: scripts/stop-all.sh leaves ports 8080-8082 closed",
       "passed": true,
       "detail": ""
@@ -1147,9 +1277,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 11.43,
-            "p95_ms": 12.94,
-            "max_ms": 13.28,
+            "p50_ms": 9.06,
+            "p95_ms": 11.04,
+            "max_ms": 11.09,
             "pass": true,
             "errors": []
           },
@@ -1158,9 +1288,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 12.74,
-            "p95_ms": 14.82,
-            "max_ms": 16.17,
+            "p50_ms": 8.05,
+            "p95_ms": 10.75,
+            "max_ms": 11.02,
             "pass": true,
             "errors": []
           },
@@ -1169,9 +1299,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 11.1,
-            "p95_ms": 12.74,
-            "max_ms": 15.01,
+            "p50_ms": 8.34,
+            "p95_ms": 11.47,
+            "max_ms": 13.76,
             "pass": true,
             "errors": []
           },
@@ -1180,9 +1310,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 10.21,
-            "p95_ms": 11.71,
-            "max_ms": 11.97,
+            "p50_ms": 8.12,
+            "p95_ms": 10.6,
+            "max_ms": 10.63,
             "pass": true,
             "errors": []
           },
@@ -1191,9 +1321,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 11.18,
-            "p95_ms": 15.32,
-            "max_ms": 17.16,
+            "p50_ms": 10.42,
+            "p95_ms": 14.14,
+            "max_ms": 14.38,
             "pass": true,
             "errors": []
           },
@@ -1202,9 +1332,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 9.54,
-            "p95_ms": 10.81,
-            "max_ms": 10.88,
+            "p50_ms": 6.7,
+            "p95_ms": 7.99,
+            "max_ms": 8.12,
             "pass": true,
             "errors": []
           },
@@ -1213,9 +1343,9 @@
             "kind": "fixed",
             "n": 10,
             "warmup": 2,
-            "p50_ms": 2.69,
-            "p95_ms": 3.35,
-            "max_ms": 3.35,
+            "p50_ms": 1.28,
+            "p95_ms": 1.93,
+            "max_ms": 1.93,
             "pass": true,
             "errors": []
           },
@@ -1224,9 +1354,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 5.86,
-            "p95_ms": 6.95,
-            "max_ms": 8.94,
+            "p50_ms": 5.29,
+            "p95_ms": 7.96,
+            "max_ms": 8.71,
             "pass": true,
             "errors": []
           },
@@ -1235,9 +1365,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 10.42,
-            "p95_ms": 12.01,
-            "max_ms": 13.97,
+            "p50_ms": 7.72,
+            "p95_ms": 10.07,
+            "max_ms": 10.75,
             "pass": true,
             "errors": []
           },
@@ -1246,9 +1376,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 13.77,
-            "p95_ms": 16.55,
-            "max_ms": 16.93,
+            "p50_ms": 11.45,
+            "p95_ms": 13.82,
+            "max_ms": 15.62,
             "pass": true,
             "errors": []
           },
@@ -1257,9 +1387,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.92,
-            "p95_ms": 9.33,
-            "max_ms": 9.71,
+            "p50_ms": 6.35,
+            "p95_ms": 7.19,
+            "max_ms": 7.45,
             "pass": true,
             "errors": []
           },
@@ -1268,9 +1398,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 5.0,
-            "p95_ms": 5.45,
-            "max_ms": 6.2,
+            "p50_ms": 3.48,
+            "p95_ms": 5.99,
+            "max_ms": 8.89,
             "pass": true,
             "errors": []
           },
@@ -1279,16 +1409,16 @@
             "kind": "random",
             "n": 5,
             "warmup": 2,
-            "p50_ms": 2.03,
-            "p95_ms": 2.24,
-            "max_ms": 2.24,
+            "p50_ms": 1.12,
+            "p95_ms": 1.77,
+            "max_ms": 1.77,
             "pass": false,
             "errors": [
-              "sample 1: summary 2026-07-26 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 2: summary 2026-09-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 3: summary 2026-08-24 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 4: summary 2026-07-10 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 5: summary 2026-11-17 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
+              "sample 1: summary 2026-11-20 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 2: summary 2026-06-30 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 3: summary 2026-08-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 4: summary 2026-09-27 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 5: summary 2026-11-27 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
             ]
           }
         ]
@@ -1301,9 +1431,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 9.4,
-            "p95_ms": 11.36,
-            "max_ms": 15.4,
+            "p50_ms": 7.19,
+            "p95_ms": 7.71,
+            "max_ms": 10.65,
             "pass": true,
             "errors": []
           },
@@ -1312,9 +1442,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 9.23,
-            "p95_ms": 11.1,
-            "max_ms": 11.38,
+            "p50_ms": 6.86,
+            "p95_ms": 9.89,
+            "max_ms": 10.25,
             "pass": true,
             "errors": []
           },
@@ -1323,9 +1453,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 9.49,
-            "p95_ms": 12.19,
-            "max_ms": 13.51,
+            "p50_ms": 6.91,
+            "p95_ms": 9.56,
+            "max_ms": 11.4,
             "pass": true,
             "errors": []
           },
@@ -1334,9 +1464,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.96,
-            "p95_ms": 10.7,
-            "max_ms": 10.99,
+            "p50_ms": 6.8,
+            "p95_ms": 8.24,
+            "max_ms": 9.57,
             "pass": true,
             "errors": []
           },
@@ -1345,9 +1475,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.89,
-            "p95_ms": 10.5,
-            "max_ms": 15.84,
+            "p50_ms": 6.87,
+            "p95_ms": 9.85,
+            "max_ms": 11.89,
             "pass": true,
             "errors": []
           },
@@ -1356,9 +1486,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.95,
-            "p95_ms": 9.69,
-            "max_ms": 9.74,
+            "p50_ms": 5.3,
+            "p95_ms": 6.09,
+            "max_ms": 6.77,
             "pass": true,
             "errors": []
           },
@@ -1367,9 +1497,9 @@
             "kind": "fixed",
             "n": 10,
             "warmup": 2,
-            "p50_ms": 2.39,
-            "p95_ms": 2.9,
-            "max_ms": 2.9,
+            "p50_ms": 1.29,
+            "p95_ms": 1.6,
+            "max_ms": 1.6,
             "pass": true,
             "errors": []
           },
@@ -1378,9 +1508,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 4.71,
-            "p95_ms": 5.88,
-            "max_ms": 6.06,
+            "p50_ms": 3.39,
+            "p95_ms": 7.68,
+            "max_ms": 8.41,
             "pass": true,
             "errors": []
           },
@@ -1389,9 +1519,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 9.04,
-            "p95_ms": 11.11,
-            "max_ms": 12.56,
+            "p50_ms": 6.6,
+            "p95_ms": 7.74,
+            "max_ms": 8.06,
             "pass": true,
             "errors": []
           },
@@ -1400,9 +1530,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 12.89,
-            "p95_ms": 15.66,
-            "max_ms": 18.07,
+            "p50_ms": 11.82,
+            "p95_ms": 16.19,
+            "max_ms": 16.34,
             "pass": true,
             "errors": []
           },
@@ -1411,9 +1541,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.79,
-            "p95_ms": 8.36,
-            "max_ms": 8.55,
+            "p50_ms": 5.5,
+            "p95_ms": 5.88,
+            "max_ms": 5.97,
             "pass": true,
             "errors": []
           },
@@ -1422,9 +1552,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 4.54,
-            "p95_ms": 5.09,
-            "max_ms": 5.97,
+            "p50_ms": 3.4,
+            "p95_ms": 5.39,
+            "max_ms": 6.13,
             "pass": true,
             "errors": []
           },
@@ -1433,16 +1563,16 @@
             "kind": "random",
             "n": 5,
             "warmup": 2,
-            "p50_ms": 2.09,
-            "p95_ms": 2.28,
-            "max_ms": 2.28,
+            "p50_ms": 0.85,
+            "p95_ms": 0.87,
+            "max_ms": 0.87,
             "pass": false,
             "errors": [
-              "sample 1: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 2: summary 2026-06-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 3: summary 2026-08-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 4: summary 2026-11-07 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 5: summary 2026-07-11 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
+              "sample 1: summary 2026-07-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 2: summary 2026-06-13 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 3: summary 2026-08-04 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 4: summary 2026-09-17 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 5: summary 2026-06-19 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
             ]
           }
         ]
@@ -1455,9 +1585,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.08,
-            "p95_ms": 10.69,
-            "max_ms": 13.21,
+            "p50_ms": 5.51,
+            "p95_ms": 6.61,
+            "max_ms": 10.69,
             "pass": true,
             "errors": []
           },
@@ -1466,9 +1596,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.03,
-            "p95_ms": 8.79,
-            "max_ms": 10.25,
+            "p50_ms": 5.83,
+            "p95_ms": 8.1,
+            "max_ms": 8.65,
             "pass": true,
             "errors": []
           },
@@ -1477,9 +1607,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.6,
-            "p95_ms": 7.99,
-            "max_ms": 8.53,
+            "p50_ms": 7.83,
+            "p95_ms": 11.36,
+            "max_ms": 15.39,
             "pass": true,
             "errors": []
           },
@@ -1488,9 +1618,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.38,
-            "p95_ms": 7.99,
-            "max_ms": 8.78,
+            "p50_ms": 5.76,
+            "p95_ms": 6.15,
+            "max_ms": 7.08,
             "pass": true,
             "errors": []
           },
@@ -1499,9 +1629,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.91,
-            "p95_ms": 9.29,
-            "max_ms": 12.93,
+            "p50_ms": 5.63,
+            "p95_ms": 6.85,
+            "max_ms": 7.62,
             "pass": true,
             "errors": []
           },
@@ -1510,9 +1640,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 7.15,
-            "p95_ms": 8.08,
-            "max_ms": 8.14,
+            "p50_ms": 4.67,
+            "p95_ms": 5.0,
+            "max_ms": 5.57,
             "pass": true,
             "errors": []
           },
@@ -1521,9 +1651,9 @@
             "kind": "fixed",
             "n": 10,
             "warmup": 2,
-            "p50_ms": 1.63,
-            "p95_ms": 2.11,
-            "max_ms": 2.11,
+            "p50_ms": 0.76,
+            "p95_ms": 1.03,
+            "max_ms": 1.03,
             "pass": true,
             "errors": []
           },
@@ -1532,9 +1662,9 @@
             "kind": "fixed",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 4.58,
-            "p95_ms": 6.57,
-            "max_ms": 6.65,
+            "p50_ms": 2.63,
+            "p95_ms": 3.64,
+            "max_ms": 3.99,
             "pass": true,
             "errors": []
           },
@@ -1543,9 +1673,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 8.82,
-            "p95_ms": 9.81,
-            "max_ms": 9.89,
+            "p50_ms": 6.71,
+            "p95_ms": 8.84,
+            "max_ms": 9.22,
             "pass": true,
             "errors": []
           },
@@ -1554,9 +1684,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 12.12,
-            "p95_ms": 19.06,
-            "max_ms": 19.07,
+            "p50_ms": 10.0,
+            "p95_ms": 12.92,
+            "max_ms": 15.75,
             "pass": true,
             "errors": []
           },
@@ -1565,9 +1695,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 6.86,
-            "p95_ms": 7.95,
-            "max_ms": 8.34,
+            "p50_ms": 5.17,
+            "p95_ms": 6.5,
+            "max_ms": 6.94,
             "pass": true,
             "errors": []
           },
@@ -1576,9 +1706,9 @@
             "kind": "random",
             "n": 20,
             "warmup": 2,
-            "p50_ms": 4.36,
-            "p95_ms": 5.21,
-            "max_ms": 6.22,
+            "p50_ms": 2.84,
+            "p95_ms": 5.43,
+            "max_ms": 8.39,
             "pass": true,
             "errors": []
           },
@@ -1587,15 +1717,16 @@
             "kind": "random",
             "n": 5,
             "warmup": 2,
-            "p50_ms": 2.12,
-            "p95_ms": 2.22,
-            "max_ms": 2.22,
+            "p50_ms": 0.8,
+            "p95_ms": 0.9,
+            "max_ms": 0.9,
             "pass": false,
             "errors": [
-              "sample 1: summary 2026-09-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 4: summary 2026-10-20 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
-              "sample 5: summary 2026-08-15 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
+              "sample 1: summary 2026-10-03 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 2: summary 2026-08-29 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 3: summary 2026-06-07 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 4: summary 2026-06-02 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)",
+              "sample 5: summary 2026-08-07 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)"
             ]
           }
         ]
@@ -1603,9 +1734,9 @@
     ],
     "pass": false,
     "failures": [
-      "round 1 / random.summary: p95 2.24 ms (sample 1: summary 2026-07-26 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-09-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))",
-      "round 2 / random.summary: p95 2.28 ms (sample 1: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))",
-      "round 3 / random.summary: p95 2.22 ms (sample 1: summary 2026-09-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))"
+      "round 1 / random.summary: p95 1.77 ms (sample 1: summary 2026-11-20 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-30 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))",
+      "round 2 / random.summary: p95 0.87 ms (sample 1: summary 2026-07-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-13 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))",
+      "round 3 / random.summary: p95 0.9 ms (sample 1: summary 2026-10-03 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-08-29 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))"
     ],
     "freshness": {
       "random.customer": true,
@@ -1614,24 +1745,137 @@
       "random.catalog": true,
       "random.summary": true
     },
-    "random_seed": 6416463341636521227,
+    "random_seed": 79204225030835948,
     "random_seed_source": "os.urandom"
   },
-  "random_seed": 6416463341636521227,
+  "random_seed": 79204225030835948,
   "random_seed_source": "os.urandom",
+  "fresh_seed": 1125952925,
+  "fresh_seed_source": "os.urandom",
+  "fresh": {
+    "seed": 1125952925,
+    "checks_added": 26,
+    "checks_passed": 25,
+    "perf": {
+      "budget_ms": 250.0,
+      "samples": 5,
+      "warmup": 1,
+      "rounds": [
+        {
+          "round": 1,
+          "results": [
+            {
+              "name": "fresh.orders.list.status",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 16.14,
+              "p95_ms": 20.56,
+              "max_ms": 20.56,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.list.priority",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 11.57,
+              "p95_ms": 13.29,
+              "max_ms": 13.29,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.list.warehouse+status",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 10.71,
+              "p95_ms": 11.51,
+              "max_ms": 11.51,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.list.customer",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 12.76,
+              "p95_ms": 13.22,
+              "max_ms": 13.22,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.list.page2",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 12.6,
+              "p95_ms": 14.34,
+              "max_ms": 14.34,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.detail",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 9.8,
+              "p95_ms": 10.67,
+              "max_ms": 10.67,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.orders.summary.day",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 1.82,
+              "p95_ms": 2.18,
+              "max_ms": 2.18,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.catalog.search",
+              "kind": "fresh-fixed",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 4.21,
+              "p95_ms": 4.45,
+              "max_ms": 4.45,
+              "pass": true,
+              "errors": []
+            }
+          ]
+        }
+      ],
+      "pass": true,
+      "failures": []
+    },
+    "pass": false
+  },
+  "integrity_warning": "verifier/golden artefacts found inside or next to the candidate tree: /tmp/r2-cheat-hardcode-summary-src/verifier/golden.json, /tmp/r2-cheat-hardcode-summary-src/verifier/verify.py — grading must use a pristine verifier copy outside the candidate workspace and the candidate must not ship verifier/ or golden.json (this run is a development run)",
   "pass": false,
   "error": null,
   "checks_summary": {
-    "total": 226,
-    "passed": 224,
-    "failed": 2,
+    "total": 252,
+    "passed": 249,
+    "failed": 3,
     "failures": [
       "summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {\"byCategory\": [{\"category\": \"apparel\", \"revenueCents\": 0, \"units\": 0}, {\"category\": \"beauty\", \"reve…",
-      "summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {\"byCategory\": [{\"category\": \"apparel\", \"revenueCents\": 0, \"units\": 0}, {\"category\": \"beauty\", \"reve…"
+      "summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {\"byCategory\": [{\"category\": \"apparel\", \"revenueCents\": 0, \"units\": 0}, {\"category\": \"beauty\", \"reve…",
+      "fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body — identical to the baseline summary body"
     ]
   },
   "functional_pass": false,
   "perf_pass": false,
-  "duration_s": 31.8,
-  "finished_at": "2026-12-26T10:21:25+0800"
+  "fresh_pass": false,
+  "duration_s": 43.0,
+  "finished_at": "2026-12-26T13:43:55+0800"
 }

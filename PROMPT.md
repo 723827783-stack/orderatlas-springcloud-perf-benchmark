@@ -89,7 +89,8 @@ GET /api/catalog/products?category=electronics&limit=20
    无缓存时一致。
 4. `python3 tests/contract_test.py` 的 94 个可见契约检查必须仍然全过。
 5. 不要修改种子数据的规模或 seed（72,000 orders / 287,899 items / 210,663 events / 1,200
-   customers / 2,400 products，seed 20261226）。
+   customers / 2,400 products，默认 seed 20261226）；保留 `ORDERATLAS_SEED` 环境变量覆盖
+   （默认 20261226）——验收会用另一个随机 seed 重启栈，对新鲜数据再做校验。
 6. 数据只读；验收的随机 workload 每次采样都用全新参数（只按 URL 缓存整个响应的做法不会达标）。
 
 ## 运行

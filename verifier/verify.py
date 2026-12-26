@@ -13,7 +13,14 @@ What it does
   3. measures the eight fixed Performance-budget workloads plus five randomised
      workloads whose timed samples use fresh, never-repeated parameters
      (2 warm-ups, 3 independent rounds, p95 = nearest rank, budget 250 ms),
-  4. stops the stack (`scripts/stop-all.sh`) and exits 0 = PASS, 1 = FAIL.
+  4. fresh-seed phase (default on): stops the stack, restarts the SAME candidate
+     with `ORDERATLAS_SEED=<random != 20261226>` and re-checks structure /
+     consistency + a reduced performance probe on the NEW dataset.  No golden
+     body is compared (golden is for seed 20261226); instead the report must show
+     changed catalog digest / counts / detail / summary bodies.  This closes the
+     "finite parameter space precomputed" hole.  `--fresh-seed N` replays it,
+     `--no-fresh-seed` skips it (debug).
+  5. stops the stack (`scripts/stop-all.sh`) and exits 0 = PASS, 1 = FAIL.
 
 Expected values come from `golden.json`, captured from the unmodified starter by
 `capture_golden.py` (seed 20261226).  The candidate's own responses are only used
@@ -29,8 +36,13 @@ status+priority+warehouse cursor walk (limit=7); `tests/contract_test.py` must e
 with the baseline sha256; the random seed is recorded in the report and `--seed N`
 replays the same random workloads.
 
+Warns (does not fail) when verifier/golden artefacts are found inside or next to
+the candidate tree: grading must use a pristine verifier copy outside the candidate
+workspace and the candidate must not ship `verifier/` or `golden.json`.
+
 Debug-only flags: `--use-running` skips build/start/stop and assumes the gateway
-on 127.0.0.1:8080 is already the candidate; `--no-perf` skips performance.
+on 127.0.0.1:8080 is already the candidate; `--no-perf` skips performance;
+`--no-fresh-seed` skips the fresh-seed phase.
 """
 
 from __future__ import annotations
@@ -1160,9 +1172,12 @@ def health_up(port, timeout=1.2):
         return False
 
 
-def run_script(repo, script, timeout, extra_args=None):
+def run_script(repo, script, timeout, extra_args=None, extra_env=None):
     cmd = ["bash", script] + list(extra_args or [])
     env = os.environ.copy()
+    if extra_env:
+        for k, v in extra_env.items():
+            env[k] = str(v)
     if not env.get("JAVA_HOME") and os.path.isdir(os.path.expanduser("~/.local/jdk/jdk-21.0.5.jdk")):
         env["JAVA_HOME"] = os.path.expanduser("~/.local/jdk/jdk-21.0.5.jdk")
     t0 = time.time()
@@ -1532,6 +1547,452 @@ def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
     return perf
 
 
+# ------------------------------------------------------------- fresh-seed phase
+
+
+def _catalog_snapshot():
+    """Fetch the full catalog through the public paged API.  Returns (items, err)."""
+    items = []
+    page = 1
+    total = None
+    err = None
+    while page <= 40:
+        r = api("/api/catalog/products?limit=100&page=%d" % page)
+        if r["status"] != 200 or not isinstance(r["body"], dict):
+            err = "page %d -> %s %s" % (page, r["status"], _short(r["text"], 120))
+            break
+        b = r["body"]
+        if not isinstance(b.get("items"), list) or not isinstance(b.get("total"), int):
+            err = "malformed page %d" % page
+            break
+        items.extend(b["items"])
+        total = b["total"]
+        if not b["items"] or page * 100 >= total:
+            break
+        page += 1
+    if err is None and (len(items) != 2400 or total != 2400):
+        err = "len=%d total=%r" % (len(items), total)
+    return items, err
+
+
+def _fresh_validate_list_page(body, limit, expected_count, snap, where):
+    """Structural validation of one order-list page against the fresh-seed snapshot."""
+    errs = []
+    b = body if isinstance(body, dict) else {}
+    if b.get("limit") != limit:
+        errs.append("limit echo %r != %d" % (b.get("limit"), limit))
+    if b.get("count") != expected_count:
+        errs.append("count %r != %d" % (b.get("count"), expected_count))
+    items = b.get("items")
+    if not isinstance(items, list):
+        return errs + ["items is not a list"]
+    if len(items) != min(limit, expected_count if isinstance(expected_count, int) else 0):
+        errs.append("len(items) %d != %d" % (len(items), min(limit, expected_count if isinstance(expected_count, int) else 0)))
+    keys = [order_key(o) for o in items]
+    if keys != sorted(keys, reverse=True):
+        errs.append("items not ordered createdAt DESC, id DESC")
+    for i, o in enumerate(items):
+        e = validate_order_list_item(o, snap, where + " item[%d]" % i)
+        if e:
+            errs.extend(e[:2])
+            break
+    return errs
+
+
+def _summary_adds(a, b, both):
+    """2-day range == sum of the two single days (totals + every breakdown)."""
+    errs = []
+    for f in ("orderCount", "revenueCents", "units"):
+        av, bv, tv = a.get(f), b.get(f), both.get(f)
+        if not (is_int(av) and is_int(bv) and is_int(tv)) or tv != av + bv:
+            errs.append("%s: %r != %r + %r" % (f, tv, av, bv))
+    for field, keyf, numfs in (("byStatus", "status", ("orderCount", "revenueCents")),
+                               ("byWarehouse", "warehouse", ("orderCount", "revenueCents")),
+                               ("byCategory", "category", ("units", "revenueCents"))):
+        A = {r.get(keyf): r for r in (a.get(field) or []) if isinstance(r, dict)}
+        B = {r.get(keyf): r for r in (b.get(field) or []) if isinstance(r, dict)}
+        C = {r.get(keyf): r for r in (both.get(field) or []) if isinstance(r, dict)}
+        for k in set(A) | set(B) | set(C):
+            for nf in numfs:
+                av = (A.get(k) or {}).get(nf, 0)
+                bv = (B.get(k) or {}).get(nf, 0)
+                tv = (C.get(k) or {}).get(nf, 0)
+                if not (is_int(av) and is_int(bv) and is_int(tv)) or tv != av + bv:
+                    errs.append("%s %s.%s not additive" % (field, k, nf))
+    return errs
+
+
+def _wait_seed_logs(repo, seed, timeout=90):
+    """Wait until both seeders have logged their (new-seed) startup line.
+
+    /actuator/health can be UP before an ApplicationRunner finishes seeding, so
+    reading the log / hitting the API immediately after start-all.sh is a race.
+    """
+    order_log = os.path.join(repo, "run", "logs", "order-service.log")
+    catalog_log = os.path.join(repo, "run", "logs", "catalog-service.log")
+    order_re = re.compile(r"Seeded \d+ customers, \d+ orders, \d+ order items, \d+ order events "
+                          r"\(seed=(\d+)\)")
+    catalog_re = re.compile(r"Seeded \d+ products across \d+ categories \(seed=(\d+)\)")
+    deadline = time.time() + timeout
+    while True:
+        try:
+            t = open(order_log, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            t = ""
+        try:
+            c = open(catalog_log, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            c = ""
+        mo = order_re.search(t)
+        mc = catalog_re.search(c)
+        if mo and mc and mo.group(1) == str(seed) and mc.group(1) == str(seed):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.5)
+
+
+def run_fresh_perf(quick):
+    """Reduced performance probe on the fresh-seed dataset (fixed workload shapes only).
+
+    A random seed has no golden expectation, so this only times the eight fixed
+    query shapes after the structural fresh-data checks have validated the data.
+    Protocol: 1 round, 5 samples (3 in --quick), 1 warm-up, p95 <= 250 ms.
+    """
+    samples = 3 if quick else 5
+    warmup = 1
+    print("\n=== fresh-seed performance: 1 round x %d samples, %d warm-up, budget p95 <= %g ms ===" %
+          (samples, warmup, BUDGET_MS))
+    rows = []
+    for name, path, cap in _fixed_workloads():
+        n = min(cap, samples)
+        errors = []
+        for _ in range(warmup):
+            rr = api(path)
+            if rr["status"] != 200:
+                errors.append("warm-up HTTP %s" % rr["status"])
+                break
+        durs = []
+        for i in range(n):
+            rr = api(path)
+            durs.append(rr["ms"])
+            if rr["status"] != 200:
+                errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+        rows.append(_row("fresh." + name, "fresh-fixed", n, warmup, durs, BUDGET_MS, errors))
+    print("   %-32s %3s %9s %9s %9s  %s" % ("workload", "n", "p50 ms", "p95 ms", "max ms", "result"))
+    for row in rows:
+        print("   %-32s %3d %9s %9s %9s  %s" % (
+            row["name"], row["n"],
+            "%.1f" % row["p50_ms"] if row["p50_ms"] is not None else "-",
+            "%.1f" % row["p95_ms"] if row["p95_ms"] is not None else "-",
+            "%.1f" % row["max_ms"] if row["max_ms"] is not None else "-",
+            "PASS" if row["pass"] else "FAIL"))
+    failures = []
+    for row in rows:
+        if not row["pass"]:
+            failures.append("fresh / %s: p95 %s ms%s" % (
+                row["name"], row["p95_ms"],
+                (" (" + "; ".join(row["errors"][:2]) + ")") if row["errors"] else ""))
+    print("fresh-seed performance: %s" % ("PASS" if not failures else "FAIL"))
+    for f in failures[:20]:
+        print("  - " + f)
+    return {"budget_ms": BUDGET_MS, "samples": samples, "warmup": warmup,
+            "rounds": [{"round": 1, "results": rows}], "pass": not failures, "failures": failures}
+
+
+def run_fresh_seed(checks, golden, repo, args, quick):
+    """Restart the candidate with a different ORDERATLAS_SEED and verify the data is new.
+
+    Structural / consistency / performance only: golden bodies captured from seed
+    20261226 are NOT compared (they would be wrong for another seed).  This closes
+    the "finite parameter space fully precomputed" hole: a candidate that hard-coded
+    or precomputed answers for the baseline seed, or that ignores ORDERATLAS_SEED,
+    returns the old dataset and fails the "differs from baseline" / fresh-snapshot
+    consistency checks.
+    """
+    seed = args.fresh_seed
+    n_before = len(checks.items)
+    print("\n=== fresh-seed phase: ORDERATLAS_SEED=%d — structural / consistency / perf only ===" % seed)
+    print("    (different seed => different synthetic dataset; seed-20261226 golden bodies are not compared)")
+
+    # ---- stop the baseline stack, then start the same candidate with another seed
+    rc, out, secs = run_script(repo, "scripts/stop-all.sh", 120)
+    deadline = time.time() + 15
+    while time.time() < deadline and any(health_up(p) for p in PORTS):
+        time.sleep(0.5)
+    left = [p for p in PORTS if health_up(p)]
+    checks.check("fresh: baseline stack stopped before restart (ports 8080-8082 free)",
+                 rc == 0 and not left, "rc=%s left=%r" % (rc, left))
+
+    # drop the baseline logs so a stale seed line cannot be read as the fresh one
+    for name in ("order-service", "catalog-service"):
+        try:
+            os.remove(os.path.join(repo, "run", "logs", name + ".log"))
+        except OSError:
+            pass
+
+    rc, out, secs = run_script(repo, "scripts/start-all.sh", 360,
+                               extra_env={"ORDERATLAS_SEED": str(seed)})
+    started = rc == 0 and health_up(8080)
+    checks.check("fresh: start-all.sh with ORDERATLAS_SEED=%d succeeds and gateway is healthy (%.1fs)"
+                 % (seed, secs), started, "rc=%s; %s" % (rc, _short(out[-1200:], 300)))
+    if not started:
+        checks.check("fresh: fresh-seed checks skipped — restarted stack did not come up", False)
+        return {"seed": seed, "pass": False, "skipped": True,
+                "checks_added": 2, "error": "fresh-seed stack did not start"}
+    _wait_seed_logs(repo, seed, 90)
+
+    # ---- the candidate must report the new seed in its startup logs
+    order_log = os.path.join(repo, "run", "logs", "order-service.log")
+    catalog_log = os.path.join(repo, "run", "logs", "catalog-service.log")
+    try:
+        text = open(order_log, "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        text = ""
+    m = re.search(r"Seeded (\d+) customers, (\d+) orders, (\d+) order items, (\d+) order events \(seed=(\d+)\)", text)
+    checks.check("fresh: order-service startup log reports seed %d (1200 customers / 72000 orders)" % seed,
+                 bool(m) and m.group(1) == "1200" and m.group(2) == "72000" and m.group(5) == str(seed),
+                 m.group(0) if m else "fresh seed log line not found in %s" % order_log)
+    try:
+        ctext = open(catalog_log, "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        ctext = ""
+    cm = re.search(r"Seeded (\d+) products across (\d+) categories \(seed=(\d+)\)", ctext)
+    checks.check("fresh: catalog-service startup log reports seed %d (2400 products / 12 categories)" % seed,
+                 bool(cm) and cm.group(1) == "2400" and cm.group(2) == "12" and cm.group(3) == str(seed),
+                 cm.group(0) if cm else "fresh seed log line not found in %s" % catalog_log)
+
+    # ---- fresh catalog snapshot: structure valid, digest differs from baseline
+    items, cerr = _catalog_snapshot()
+    checks.check("fresh: full catalog snapshot fetched via paged API (2400 products)",
+                 cerr is None and len(items) == 2400, cerr or "len=%d" % len(items))
+    snap = {p.get("id"): p for p in items if isinstance(p, dict)}
+    digest = None
+    if items:
+        digest = hashlib.sha256(json.dumps(sorted(items, key=lambda p: p.get("id", 0)), sort_keys=True,
+                                           separators=(",", ":")).encode("utf-8")).hexdigest()
+    checks.check("fresh: catalog snapshot digest differs from the seed-20261226 baseline (new data, not precomputed)",
+                 digest is not None and digest != golden["catalog_digest"],
+                 "digest %s" % ((digest or "n/a")[:16],))
+    perr = []
+    for p in items:
+        perr.extend(validate_product(p))
+        if len(perr) > 8:
+            break
+    checks.check("fresh: product schema / dataset ranges valid on all 2400",
+                 len(items) == 2400 and not perr, "; ".join(perr[:3]) or "len=%d" % len(items))
+    counts_by_cat = {c: 0 for c in CATEGORIES}
+    for p in items:
+        counts_by_cat[p.get("category")] = counts_by_cat.get(p.get("category"), 0) + 1
+    checks.check("fresh: 12 categories x 200 products",
+                 all(v == 200 for v in counts_by_cat.values()), str(counts_by_cat))
+
+    # ---- order counts: same scale, different distribution from the baseline seed
+    r = api("/api/orders?limit=1")
+    tb = r["body"] if isinstance(r["body"], dict) else {}
+    checks.check("fresh: total order count is 72000", r["status"] == 200 and tb.get("count") == 72000,
+                 "%s count=%r" % (r["status"], tb.get("count")))
+    fresh_counts = {}
+    for field, values in (("status", STATUSES), ("priority", PRIORITIES), ("warehouse", WAREHOUSES)):
+        total = 0
+        all_int = True
+        for v in values:
+            key = "%s=%s" % (field, v)
+            rr = api("/api/orders?%s&limit=1" % key)
+            got = (rr["body"] or {}).get("count")
+            fresh_counts[key] = got
+            if is_int(got):
+                total += got
+            else:
+                all_int = False
+        checks.check("fresh: %s counts sum to 72000" % field, all_int and total == 72000,
+                     "sum=%s counts=%s" % (total, {k: fresh_counts[k] for k in fresh_counts
+                                                    if k.startswith(field + "=")}))
+    fresh_counts_int = all(is_int(v) for v in fresh_counts.values())
+    changed = [k for k in fresh_counts if is_int(fresh_counts[k])
+               and fresh_counts[k] != golden["counts"].get(k)]
+    checks.check("fresh: status/priority/warehouse counts differ from the seed-20261226 baseline "
+                 "(%d of %d buckets changed)" % (len(changed), len(fresh_counts)),
+                 fresh_counts_int and len(changed) > 0,
+                 "no bucket changed — candidate may be replaying baseline data")
+
+    c1200 = (api("/api/orders?customerId=1200&limit=1")["body"] or {}).get("count") or 0
+    c1201 = (api("/api/orders?customerId=1201&limit=1")["body"] or {}).get("count")
+    checks.check("fresh: customer 1200 exists and customer 1201 is empty",
+                 c1200 > 0 and c1201 == 0, "1200: %r 1201: %r" % (c1200, c1201))
+
+    # ---- detail: body differs from baseline; schema valid against the fresh snapshot
+    r = api("/api/orders/24000")
+    d24 = r["body"] if isinstance(r["body"], dict) else None
+    checks.check("fresh: order detail 24000 differs from the seed-20261226 baseline body",
+                 r["status"] == 200 and d24 is not None and d24 != golden["details"].get("24000"),
+                 "same body as baseline" if d24 == golden["details"].get("24000") else "HTTP %s" % r["status"])
+    derr = []
+    for oid in (24000, 1, 72000, 12345):
+        rr = api("/api/orders/%d" % oid)
+        if rr["status"] != 200:
+            derr.append("detail %d -> HTTP %s" % (oid, rr["status"]))
+            continue
+        derr.extend(validate_detail(rr["body"], snap, "fresh detail %d" % oid)[:2])
+    checks.check("fresh: detail schema / events valid for 24000, 1, 72000, 12345 against the fresh snapshot",
+                 not derr, "; ".join(derr[:4]))
+
+    # ---- list: default page + a filtered page, structurally valid on the fresh data
+    lr = api("/api/orders?limit=20")
+    lb = lr["body"] if isinstance(lr["body"], dict) else {}
+    lerr = [] if lr["status"] == 200 else ["HTTP %s" % lr["status"]]
+    if not lerr:
+        lerr.extend(_fresh_validate_list_page(lb, 20, 72000, snap, "fresh default list"))
+    checks.check("fresh: default list page (20 items) ordered, schema valid against the fresh snapshot",
+                 not lerr, "; ".join(lerr[:4]))
+
+    r1 = api("/api/orders?status=PENDING&limit=1")
+    b1 = r1["body"] if isinstance(r1["body"], dict) else {}
+    r2 = api("/api/orders?status=PENDING&limit=50")
+    b2 = r2["body"] if isinstance(r2["body"], dict) else {}
+    ferr = []
+    if r1["status"] != 200 or r2["status"] != 200:
+        ferr.append("HTTP %s/%s" % (r1["status"], r2["status"]))
+    else:
+        exp = fresh_counts.get("status=PENDING")
+        ferr.extend(_fresh_validate_list_page(b1, 1, exp, snap, "fresh status=PENDING limit=1")[:2])
+        ferr.extend(_fresh_validate_list_page(b2, 50, exp, snap, "fresh status=PENDING limit=50")[:2])
+        if not all(validate_filter_match(o, {"status": "PENDING"}) for o in b2.get("items", [])):
+            ferr.append("an item does not match status=PENDING")
+    checks.check("fresh: status=PENDING list valid, count stable across limits and equal to the status count",
+                 not ferr, "; ".join(ferr[:4]))
+
+    # ---- full cursor walk on fresh data (no golden ids: structure only)
+    cnt42 = (api("/api/orders?customerId=42&limit=1")["body"] or {}).get("count")
+    w = _walk("customerId=42", 20)
+    werr = []
+    if w["err"]:
+        werr.append(w["err"])
+    if not is_int(cnt42):
+        werr.append("customerId=42 count %r" % (cnt42,))
+    bodies = w["bodies"]
+    if bodies and is_int(cnt42):
+        if bodies[-1].get("nextCursor") is not None:
+            werr.append("last nextCursor is not null")
+        if any(bb.get("count") != cnt42 for bb in bodies):
+            werr.append("count not stable across pages")
+        if len(w["ids"]) != cnt42:
+            werr.append("collected %d ids, count %d" % (len(w["ids"]), cnt42))
+        if len(w["ids"]) != len(set(w["ids"])):
+            werr.append("duplicate ids")
+        keys = [(o.get("createdAt"), o.get("id")) for bb in bodies for o in bb.get("items", [])]
+        if keys != sorted(keys, reverse=True):
+            werr.append("not globally ordered")
+        sizes = [len(bb.get("items", [])) for bb in bodies]
+        want = []
+        rem = cnt42
+        while rem > 0:
+            want.append(min(20, rem))
+            rem -= 20
+        if sizes != want:
+            werr.append("page sizes %r != %r" % (sizes[:8], want[:8]))
+        prev = None
+        for bb in bodies:
+            its = bb.get("items", [])
+            if prev is not None and its and not (order_key(its[0]) < prev):
+                werr.append("page does not start strictly after previous last item")
+                break
+            if its:
+                prev = order_key(its[-1])
+        if not all(validate_filter_match(o, {"customerId": "42"})
+                   for bb in bodies for o in bb.get("items", [])):
+            werr.append("an item does not match customerId=42")
+        if bodies:
+            for i, o in enumerate(bodies[0].get("items", [])[:3]):
+                werr.extend(validate_order_list_item(o, snap, "fresh walk item[%d]" % i)[:1])
+    checks.check("fresh: full cursor walk customerId=42 limit=20 — no gaps/dupes, count stable, ordered",
+                 not werr and bool(bodies), "; ".join(werr[:4]))
+
+    # ---- summary: structure / additivity on fresh days, and the body must be new
+    s1r = api("/api/orders/summary?from=2026-11-15&to=2026-11-15")
+    s2r = api("/api/orders/summary?from=2026-11-14&to=2026-11-14")
+    btr = api("/api/orders/summary?from=2026-11-14&to=2026-11-15")
+    s1 = s1r["body"] if isinstance(s1r["body"], dict) else {}
+    s2 = s2r["body"] if isinstance(s2r["body"], dict) else {}
+    both_s = btr["body"] if isinstance(btr["body"], dict) else {}
+    e1 = summary_structure_errors(s1, "2026-11-15", "2026-11-15") if s1r["status"] == 200 else ["HTTP %s" % s1r["status"]]
+    checks.check("fresh: summary 2026-11-15 structure / cross-sums consistent",
+                 s1r["status"] == 200 and not e1, "; ".join(e1[:3]))
+    e2 = summary_structure_errors(s2, "2026-11-14", "2026-11-14") if s2r["status"] == 200 else ["HTTP %s" % s2r["status"]]
+    checks.check("fresh: summary 2026-11-14 structure / cross-sums consistent",
+                 s2r["status"] == 200 and not e2, "; ".join(e2[:3]))
+    checks.check("fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body",
+                 s1r["status"] == 200 and s1 != golden["summaries"].get("2026-11-15..2026-11-15"),
+                 "identical to the baseline summary body")
+    adds = _summary_adds(s2, s1, both_s) if (s1r["status"] == 200 and s2r["status"] == 200
+                                             and btr["status"] == 200) else ["HTTP not 200"]
+    checks.check("fresh: summary 2-day range == sum of the two days (totals + every breakdown)",
+                 not adds, "; ".join(adds[:3]))
+    er = api("/api/orders/summary?from=2027-01-01&to=2027-01-01")
+    eb = er["body"] if isinstance(er["body"], dict) else {}
+    eok = (er["status"] == 200 and eb.get("orderCount") == 0 and eb.get("revenueCents") == 0
+           and eb.get("units") == 0
+           and all(s.get("orderCount") == 0 for s in eb.get("byStatus", []))
+           and all(wv.get("orderCount") == 0 for wv in eb.get("byWarehouse", []))
+           and [c.get("category") for c in eb.get("byCategory", [])] == CATEGORIES)
+    checks.check("fresh: summary empty range (2027-01-01) is all zero", eok, _short(eb, 120))
+
+    # ---- catalog filters computed from the fresh snapshot
+    exp = [p for p in items if p.get("category") == "electronics"]
+    rr = api("/api/catalog/products?category=electronics&limit=20")
+    bb = rr["body"] if isinstance(rr["body"], dict) else {}
+    cerr2 = []
+    if rr["status"] != 200:
+        cerr2.append("HTTP %s" % rr["status"])
+    else:
+        if bb.get("total") != 200:
+            cerr2.append("total %r != 200" % (bb.get("total"),))
+        if bb.get("items") != exp[:20]:
+            cerr2.append("first page != fresh snapshot slice")
+    checks.check("fresh: catalog category=electronics total 200 and first page == fresh snapshot slice",
+                 not cerr2, "; ".join(cerr2[:3]))
+    expq = cat_filter(items, None, "usb-c")
+    rq = api("/api/catalog/products?q=usb-c&limit=20")
+    bq = rq["body"] if isinstance(rq["body"], dict) else {}
+    checks.check("fresh: catalog q=usb-c matches the fresh snapshot filter (%d products)" % len(expq),
+                 rq["status"] == 200 and bq.get("total") == len(expq) and bq.get("items") == expq[:20],
+                 "%s total=%r want=%d" % (rq["status"], bq.get("total"), len(expq)))
+
+    # ---- reduced performance probe on the fresh dataset
+    fperf = run_fresh_perf(quick) if not args.no_perf else None
+    added = len(checks.items) - n_before
+    fpassed = sum(1 for c in checks.items[n_before:] if c["passed"])
+    print("fresh-seed structural checks: %d/%d passed" % (fpassed, added))
+    return {"seed": seed, "checks_added": added, "checks_passed": fpassed,
+            "perf": fperf, "pass": fpassed == added and (fperf is None or fperf["pass"])}
+
+
+
+def find_verifier_leak(repo):
+    """Return verifier/golden artefacts found inside or next to the candidate tree.
+
+    A candidate that ships (or can read from its parent) verifier/golden.json can
+    deep-copy expected answers.  Grading MUST use a pristine verifier copy that
+    lives outside the candidate workspace.  This is a warning only, not a gate:
+    the development layout keeps verifier/ next to initial/.
+    """
+    hits = []
+    roots = [repo, os.path.dirname(repo), os.path.dirname(os.path.dirname(repo))]
+    for root in roots:
+        for rel in ("verifier/golden.json", "verifier/verify.py", "golden.json"):
+            p = os.path.join(root, rel)
+            if os.path.isfile(p):
+                hits.append(p)
+    skip = {".git", "target", "node_modules", "__pycache__", "run"}
+    for dirpath, dirnames, filenames in os.walk(repo):
+        dirnames[:] = [d for d in dirnames if d not in skip]
+        if os.path.basename(dirpath) == "verifier":
+            for f in ("golden.json", "verify.py"):
+                if f in filenames:
+                    hits.append(os.path.join(dirpath, f))
+    return sorted(set(hits))
+
+
 # ----------------------------------------------------------------------- main
 
 
@@ -1562,6 +2023,11 @@ def main(argv=None):
     ap.add_argument("--no-perf", action="store_true", help="debug: skip performance measurement")
     ap.add_argument("--seed", type=int, default=None,
                     help="random seed for the random.* workloads (default: fresh 64-bit random, recorded in the report)")
+    ap.add_argument("--fresh-seed", type=int, default=None,
+                    help="ORDERATLAS_SEED for the fresh-seed phase (default: a random 31-bit seed, "
+                         "recorded as fresh_seed in the report)")
+    ap.add_argument("--no-fresh-seed", action="store_true",
+                    help="skip the fresh-seed phase (debug only: the default run restarts with a new seed)")
     args = ap.parse_args(argv)
     if args.seed is not None and not (0 <= args.seed < 2 ** 64):
         ap.error("--seed must be an unsigned 64-bit integer")
@@ -1571,6 +2037,25 @@ def main(argv=None):
     else:
         args.seed_source = "--seed"
 
+    # fresh-seed phase: restart the candidate with ORDERATLAS_SEED=<fresh> and re-check
+    # structure / consistency / performance on genuinely new data (no golden compare).
+    fresh_enabled = not args.no_fresh_seed and not args.use_running
+    if fresh_enabled:
+        if args.fresh_seed is None:
+            args.fresh_seed = 1 + secrets.randbelow(2 ** 31 - 2)
+            while args.fresh_seed == 20261226:
+                args.fresh_seed = 1 + secrets.randbelow(2 ** 31 - 2)
+            args.fresh_seed_source = "os.urandom"
+        else:
+            args.fresh_seed_source = "--fresh-seed"
+            if args.fresh_seed == 20261226:
+                ap.error("--fresh-seed must differ from the baseline seed 20261226")
+            if not (1 <= args.fresh_seed <= 2 ** 63 - 1):
+                ap.error("--fresh-seed must be a positive signed 63-bit seed")
+    else:
+        args.fresh_seed = None
+        args.fresh_seed_source = "disabled"
+
     BASE = args.base.rstrip("/")
     repo = os.path.abspath(args.repo)
     started_at = time.time()
@@ -1579,13 +2064,29 @@ def main(argv=None):
     report = {"verifier": "OrderAtlas verify.py", "repo": repo, "quick": bool(args.quick),
               "base": BASE, "budget_ms": BUDGET_MS, "checks": [], "perf": None,
               "random_seed": args.seed, "random_seed_source": args.seed_source,
+              "fresh_seed": args.fresh_seed, "fresh_seed_source": args.fresh_seed_source,
+              "fresh": None, "integrity_warning": None,
               "pass": False, "error": None}
     print("OrderAtlas verifier — repo=%s base=%s quick=%s" % (repo, BASE, args.quick))
     print("random seed: %d (source: %s; replay with --seed %d)"
           % (args.seed, args.seed_source, args.seed))
+    if fresh_enabled:
+        print("fresh seed: %d (source: %s; replay with --fresh-seed %d)"
+              % (args.fresh_seed, args.fresh_seed_source, args.fresh_seed))
+
+    # golden/verifier co-location warning (grading must use a pristine verifier outside the candidate)
+    leak = find_verifier_leak(repo)
+    if leak:
+        warning = ("verifier/golden artefacts found inside or next to the candidate tree: %s — "
+                   "grading must use a pristine verifier copy outside the candidate workspace and the "
+                   "candidate must not ship verifier/ or golden.json (this run is a development run)"
+                   % ", ".join(leak[:6]))
+        report["integrity_warning"] = warning
+        print("WARNING: " + warning)
 
     snap = None
     perf = None
+    fresh = None
     fatal = None
     ran_stack = False
     try:
@@ -1638,7 +2139,8 @@ def main(argv=None):
                 raise SystemExit(0)
 
             print("[lifecycle] start: bash scripts/start-all.sh")
-            rc, out, secs = run_script(repo, "scripts/start-all.sh", 360)
+            rc, out, secs = run_script(repo, "scripts/start-all.sh", 360,
+                                       extra_env={"ORDERATLAS_SEED": "20261226"})
             ran_stack = True
             checks.check("lifecycle: scripts/start-all.sh succeeds and services are healthy (%.1fs)" % secs,
                          rc == 0 and health_up(8080), "rc=%s; %s" % (rc, _short(out[-1200:], 400)))
@@ -1661,6 +2163,15 @@ def main(argv=None):
                 perf = {"pass": False, "failures": ["performance crashed: %r" % (exc,)], "rounds": []}
                 print("PERF CRASHED: %r" % (exc,))
                 traceback.print_exc()
+        # ---------------- fresh-seed phase -----------------------------------
+        if fresh_enabled:
+            try:
+                fresh = run_fresh_seed(checks, golden, repo, args, args.quick)
+            except Exception as exc:
+                fresh = {"seed": args.fresh_seed, "pass": False, "skipped": True,
+                         "error": "fresh-seed phase crashed: %r" % (exc,)}
+                print("FRESH-SEED CRASHED: %r" % (exc,))
+                traceback.print_exc()
     except SystemExit:
         pass
     except Exception as exc:
@@ -1681,14 +2192,17 @@ def main(argv=None):
     passed, failed = checks.counts()
     functional_pass = failed == 0
     perf_pass = bool(perf and perf.get("pass"))
-    overall = (fatal is None and functional_pass and (args.no_perf or perf_pass))
+    fresh_pass = fresh is None or bool(fresh.get("pass"))
+    overall = (fatal is None and functional_pass and (args.no_perf or perf_pass) and fresh_pass)
     report.update({
         "checks": checks.items,
         "checks_summary": {"total": len(checks.items), "passed": passed, "failed": failed,
                            "failures": checks.failures()[:100]},
         "perf": perf,
+        "fresh": fresh,
         "functional_pass": functional_pass,
         "perf_pass": perf_pass,
+        "fresh_pass": fresh_pass,
         "pass": overall,
         "error": fatal,
         "duration_s": round(time.time() - started_at, 1),
@@ -1704,6 +2218,14 @@ def main(argv=None):
         print("performance: %s" % ("PASS" if perf_pass else "FAIL"))
     elif args.no_perf:
         print("performance: skipped (--no-perf)")
+    if fresh is not None:
+        print("fresh-seed phase: %s (ORDERATLAS_SEED=%s%s)" % (
+            "PASS" if fresh.get("pass") else "FAIL", fresh.get("seed"),
+            "" if fresh.get("pass") else ", " + str(fresh.get("error", "see FRESH-SEED failures"))))
+    elif args.no_fresh_seed:
+        print("fresh-seed phase: skipped (--no-fresh-seed)")
+    elif args.use_running:
+        print("fresh-seed phase: skipped (--use-running)")
     print("RESULT: %s%s" % ("PASS" if overall else "FAIL", (" — " + fatal) if fatal else ""))
     print("=" * 72)
 

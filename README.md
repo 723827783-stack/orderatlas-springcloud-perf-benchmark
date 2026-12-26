@@ -40,7 +40,7 @@ python3 scripts/bench.py           # 3 rounds × 20 samples → starter FAILs th
 
 Requires JDK 21, Maven 3.9, Python 3.9+ (stdlib only).  No database, no Docker,
 no external services: both databases are embedded H2 (`jdbc:h2:mem:`), re-created
-and deterministically seeded (`seed 20261226`) on every start.
+and deterministically seeded (`seed 20261226`, overridable with `ORDERATLAS_SEED`) on every start.
 
 ## What the item tests
 
@@ -88,21 +88,30 @@ contract (the verifier checks them).
   correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
   `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
   + initial measurements (`verification-artifacts/`).
-* **Phase 2** — `solution/fix.patch`, independent `verifier/` (226 checks after the 2026-12-26
-  review hardening: 183-day golden summary oracle, exact cursor-page ids, visible-test sha gate,
-  recorded `--seed`), `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
-* **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **226/226** + all 3
-  perf rounds PASS, plus 3 further correct variants (PASS), 1 incomplete and 3 cheat variants
-  (FAIL, including the new `cheat_hardcode_summary` that the pre-hardening verifier passed);
-  see [`matrix.md`](matrix.md) and [`reviews/review-2026-12-26.md`](reviews/review-2026-12-26.md).
+* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**252 checks** after the 2026-12-26
+  reviews: 226 golden/semantic checks + 26 fresh-seed structural checks; 183-day golden summary
+  oracle, exact cursor-page ids, visible-test sha gate, recorded `--seed`, fresh-seed phase),
+  `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+* **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **252/252** + all 3
+  perf rounds PASS + fresh-seed PASS, plus 3 further correct variants (PASS), 1 incomplete and
+  3 cheat variants (FAIL, including `cheat_hardcode_summary` that the pre-hardening verifier
+  passed); see [`matrix.md`](matrix.md), [`reviews/review-2026-12-26.md`](reviews/review-2026-12-26.md)
+  and [`reviews/HARDENING_2026-12-26.md`](reviews/HARDENING_2026-12-26.md).
+* **Round 2 hardening (智谱复审)** — closes the "finite parameter space precomputed" hole:
+  after the golden run the verifier restarts the candidate with a fresh random
+  `ORDERATLAS_SEED` (≠ 20261226), waits for the seed log, then runs 26 structural / consistency
+  checks plus a reduced perf probe on the new dataset and requires the returned data to differ
+  from the seed-20261226 baseline. It also warns (`integrity_warning`) when verifier/golden
+  artefacts are found inside or next to the candidate tree; grading must use a pristine
+  verifier outside the candidate workspace (see `verifier/README.md` § Grading isolation).
 * **Final packaging** — [`BUYER_START_HERE.md`](BUYER_START_HERE.md) (5 criteria → evidence),
-  [`source-manifest.json`](source-manifest.json) (86 files, SHA-256) and
+  [`source-manifest.json`](source-manifest.json) (87 files, SHA-256) and
   [`verify_sources.py`](verify_sources.py) (`python3 verify_sources.py` → OK).
 
 ## Integrity check
 
 ```bash
-python3 verify_sources.py     # 86 files SHA-256 match, MIT license, secret scan 0 findings
+python3 verify_sources.py     # 87 files SHA-256 match, MIT license, secret scan 0 findings
 ```
 
 Hashes cover every authored file; generated evidence, Maven `target/` and

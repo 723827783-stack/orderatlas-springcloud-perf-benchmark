@@ -3,7 +3,7 @@
   "project": "clawhunt-19002-orderatlas",
   "problem": "ClawHunt #19002 \u2014 OrderAtlas: Spring Cloud microservice order-fulfilment API performance optimisation (Java 21 \u00b7 Spring Boot 3.3.5 \u00b7 Spring Cloud 2023.0.3 \u00b7 H2)",
   "repository": "https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark",
-  "generated_at": "2026-12-26T02:40:11Z",
+  "generated_at": "2026-12-26T05:45:18Z",
   "license": "MIT",
   "license_file": "LICENSE",
   "copyright": "Copyright (c) 2026 OrderAtlas Benchmark Authors",
@@ -27,7 +27,7 @@
     "reason": "source-manifest.json is the manifest itself; verification-log.txt, verification-artifacts/*.json|*.log|*.txt and matrix-results.json are generated evidence reproducible by re-running verifier/verify.py; verifier/initial-report.json + verifier/initial-run.txt are the baseline-run report (byte-identical copies live in verification-artifacts/); solution/verifier-report.json and solution/bench-3rounds.json are measurement outputs reproducible by re-running the verifier / bench.py; initial/*/target/* are Maven build outputs and initial/run/* is local runtime state (logs, pids) \u2014 both already listed in .gitignore; .git/.venv/.idea/.vscode/__pycache__ and *.pyc/.DS_Store are local artefacts. None of the excluded files are authored source: every authored file is listed above."
   },
   "file_count": 87,
-  "total_bytes": 1155152,
+  "total_bytes": 1201815,
   "files": [
     {
       "path": ".gitignore",
@@ -37,8 +37,8 @@
     },
     {
       "path": "BUYER_START_HERE.md",
-      "sha256": "62f3b73a1e601d199f182441bdc0eff03f874231f5478a5dafd2eb1e5c53e407",
-      "size": 12396,
+      "sha256": "7d07b3847ed069a0147e81cbeeec294d2bc1020b094870814cb76cfacbe34c1d",
+      "size": 13175,
       "role": "docs"
     },
     {
@@ -49,26 +49,26 @@
     },
     {
       "path": "PROMPT.md",
-      "sha256": "325aaf74245889cf81ba700b508201a2970b33126ce57ef6f38ccac0e7451202",
-      "size": 5950,
+      "sha256": "f1e681c990cdbe34e47070ebad925c01ed21ee0d979a6c87d788391223d9f3eb",
+      "size": 6106,
       "role": "docs"
     },
     {
       "path": "README.md",
-      "sha256": "6252d381f2efe952398832f4bebe6d864b1ed665d174ae1c5e671cd95d88d470",
-      "size": 7113,
+      "sha256": "9e6e9322826cc611df229d6ce6a34a15bbe19439f228c28e782a67e314c66669",
+      "size": 7949,
       "role": "docs"
     },
     {
       "path": "TASK.md",
-      "sha256": "f1abb6a4f241697dfbd2bcb9040ceb417a5b27d6f495051a8f28f04cb8ccc019",
-      "size": 15897,
+      "sha256": "8d91c80a923641edb5aec6f045206680cf08724693e6a3a6461de8358fc994a1",
+      "size": 17710,
       "role": "docs"
     },
     {
       "path": "initial/README.md",
-      "sha256": "fc672a646ea66aa30be706a6319e6fe36e030138db9fb62542e8bb50ce804131",
-      "size": 3172,
+      "sha256": "2d40ee23516c154a5c0abaa56597adb3575406de13adb2f6eac8bb21e288478c",
+      "size": 3639,
       "role": "docs"
     },
     {
@@ -121,8 +121,8 @@
     },
     {
       "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/seed/CatalogSeeder.java",
-      "sha256": "2253f78fb2d57af8917c5aa2199cc2fa511cad1d9efea60c3cd85a343b3ec7f1",
-      "size": 4729,
+      "sha256": "3bcd39a34b3d822666e51392de120928bd2302e71be9ad66c60e3659c4e60ce7",
+      "size": 5466,
       "role": "starter-workspace"
     },
     {
@@ -337,8 +337,8 @@
     },
     {
       "path": "initial/order-service/src/main/java/com/orderatlas/order/seed/OrderDataSeeder.java",
-      "sha256": "2276be30d03739fb73273ffc7a4b66d4bece5a1c1a98bb66490d077137ff63ae",
-      "size": 8744,
+      "sha256": "c498dac69fb9ca0280913e4a14e6fea81189ba0990295d7c84728f75f4d15849",
+      "size": 9570,
       "role": "starter-workspace"
     },
     {
@@ -433,20 +433,20 @@
     },
     {
       "path": "justification.md",
-      "sha256": "f65153f18443e0672353ead4271fb52692cdd622db4157ff449fc897ec42d4fa",
-      "size": 7518,
+      "sha256": "1f19a1705cc0acde24b44c759aa6e56dde8ff85f6fcd937250258ab1b1ebe225",
+      "size": 7841,
       "role": "docs"
     },
     {
       "path": "matrix.md",
-      "sha256": "38200572a61602840163b574cc3227c43773c920de58b29cd79dbca8871d6ec0",
-      "size": 14535,
+      "sha256": "104ddc172d8f72a9ed4f33c7df29bca844b0b31ea00e3105dd2e2e31ac9d6e28",
+      "size": 16879,
       "role": "docs"
     },
     {
       "path": "reviews/HARDENING_2026-12-26.md",
-      "sha256": "ff3d3a50a5a2115d6d5d6f384f3ecbbab40cc2dde2f4ee2954e19a8469b6d5fa",
-      "size": 3676,
+      "sha256": "30cd6811a731d813e5c3df86bca7f9a1aff91efa4edeaf9c0ea27e591872ec45",
+      "size": 9181,
       "role": "docs"
     },
     {
@@ -457,8 +457,8 @@
     },
     {
       "path": "solution/README.md",
-      "sha256": "66960cd3d32ed4ee1f90ec47059fda0cb0e9476e73e7c7a985772f11d1ab992a",
-      "size": 6815,
+      "sha256": "1eebfd9f60958bdeed54df1e3a10c4a9592dd301de099c6aec30d97b87afe7c4",
+      "size": 6909,
       "role": "solution"
     },
     {
@@ -469,8 +469,8 @@
     },
     {
       "path": "variants/README.md",
-      "sha256": "dcf9d00da2a6260cc7a178c58a04d8d3b88dfcbbd2b6b6234efcd0b56c70f473",
-      "size": 9437,
+      "sha256": "8f3e64e8d34b8e7f9125fa9f5b6eabaa67291006e3c45801eab0e6ad65c7fb17",
+      "size": 9812,
       "role": "variant"
     },
     {
@@ -517,14 +517,14 @@
     },
     {
       "path": "verification-artifacts/README.md",
-      "sha256": "06f89c47bfe818bea8f8a382db8bdcbcb816288e8b667228d525cf345f50a8dc",
-      "size": 4514,
+      "sha256": "c23ad059020312f11d07132f18cad7391f12e9839294dcee518cb862d96a9b13",
+      "size": 4702,
       "role": "evidence"
     },
     {
       "path": "verifier/README.md",
-      "sha256": "01affc5760a68866cf6359d1c833cb7f86b9c9e596d8074e12066a218cb2c701",
-      "size": 8796,
+      "sha256": "7c14cbf4f3ae9563aa9d805fd687b7bc67fa2e84996fe2cbdad17799fa5474e5",
+      "size": 13427,
       "role": "verifier"
     },
     {
@@ -541,8 +541,8 @@
     },
     {
       "path": "verifier/verify.py",
-      "sha256": "a597da011901dd1c76df1438f2d650bb383d5a5d36c5653e079283527792f9a6",
-      "size": 88017,
+      "sha256": "3dba0824c7a95083ef55433d9c3ea4ea92215014ddcfa5db9c8db92164d5bb58",
+      "size": 115606,
       "role": "verifier"
     },
     {

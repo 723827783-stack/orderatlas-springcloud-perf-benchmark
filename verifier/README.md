@@ -14,7 +14,7 @@ Black-box verification of a candidate workspace against `initial/docs/API.md`
 ## Usage
 
 ```bash
-python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json] [--quick] [--seed N]
+python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json] [--quick] [--seed N] [--fresh-seed N] [--no-fresh-seed]
 ```
 
 * exit **0 = PASS**, **1 = FAIL**. PASS requires all functional checks to pass **and**
@@ -32,8 +32,17 @@ python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json]
 * the random workload plan uses a fresh 64-bit seed by default; that seed is written to the report
   (`random_seed`, `random_seed_source`) and printed.  Pass `--seed N` to replay the identical
   `random.*` parameter plan for a run with the same `--rounds/--samples` and golden.
+* **fresh-seed phase runs by default** after the golden run (see below): the candidate is restarted
+  with `ORDERATLAS_SEED=<random != 20261226>` and re-checked structurally + a reduced perf probe.
+  `--fresh-seed N` replays a recorded `fresh_seed`; `--no-fresh-seed` skips it (debug only).
+  `--use-running` also skips it (no restart is possible).
+* prints a **WARNING** (recorded in the report as `integrity_warning`, not a gate) when
+  `verifier/` or `golden.json` is found inside or next to the candidate tree — see
+  "Grading isolation" below.
 
-## Correctness checks (226 checks on the initial starter, all pass)
+## Correctness checks (252 checks on the initial starter, all pass)
+
+The 226 golden/semantic checks below plus the 26 fresh-seed structural checks.
 
 * **lifecycle / http**: scripts present, ports free, build + start succeed, gateway and both
   backends report `UP`, JSON content-type, `{"error": ...}` error bodies.
@@ -79,6 +88,61 @@ python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json]
   list; line items ↔ catalog snapshot; summary day additivity; every randomised workload
   validates each timed response against golden/derived expectations (see below).
 
+## Fresh-seed phase (round 2, 2026-12-26) — 26 checks
+
+Closes the "finite parameter space fully precomputed" hole (a candidate could precompute
+answers for the fixed seed 20261226 / 1,200 customers × 183 days and still pass every
+random workload).  After the golden run the verifier:
+
+1. stops the stack and restarts the same candidate with `ORDERATLAS_SEED=<fresh>` — a random
+   31-bit seed, recorded as `fresh_seed` / `fresh_seed_source`, never 20261226;
+2. waits until both seeders' startup log line reports the new seed (health can be UP before
+   an ApplicationRunner finishes seeding);
+3. runs **26 structural / consistency checks** on the new dataset.  No golden body from
+   seed 20261226 is compared (it would be wrong for another seed):
+   * **new data is really there**: catalog digest differs from baseline; at least one of the
+     13 status/priority/warehouse count buckets differs; `/api/orders/24000` detail body
+     differs; the 2026-11-15 summary body differs; both startup logs report the new seed;
+   * **structure/consistency on fresh data**: catalog 2400 products / 12×200 / schema;
+     order total 72000; status / priority / warehouse counts each sum to 72000; customer
+     boundary (1200 exists, 1201 empty); default list page (20) schema + ordering; the
+     `status=PENDING` list with count stable across limits; a full cursor walk
+     (`customerId=42`, limit=20) with no gaps/dupes and stable count; detail schema/events
+     for four ids; summary structure for two days, 2-day additivity, all-zero empty range;
+     catalog category and `q` filters recomputed from the fresh snapshot;
+4. runs a **reduced performance probe** on the fresh data: the 8 fixed workload shapes,
+   1 round × 5 samples (`--quick`: 3), 1 warm-up, p95 ≤ 250 ms.  `fresh_pass` is a
+   separate gate: overall PASS = `functional_pass` + `perf_pass` + `fresh_pass`
+   (`--no-perf` skips both perf gates, debug only).
+
+A candidate that returns precomputed 20261226 answers for a new seed fails the "differs"
+checks and the fresh-snapshot consistency checks (e.g. its line items would not match the
+new catalogue).  A candidate that ignores `ORDERATLAS_SEED` fails the seed-log and
+"differs" checks.  `--fresh-seed N` replays a recorded fresh seed; `--no-fresh-seed`
+skips the phase (debug only — not an acceptance result).
+
+The starter's seeders read the env var: `OrderDataSeeder.SEED` / `CatalogSeeder.SEED`
+default to `20261226` and become `Long.parseLong(ORDERATLAS_SEED)` when set.  This is
+part of the solver contract (TASK.md constraint 5): keep the env override working.
+
+## Grading isolation — do NOT grade from this repo as-is
+
+`golden.json` lives next to `verify.py` **for the buyer / development runs only**.  A
+candidate that can read `verifier/golden.json` (or copy its bodies) can deep-copy the
+expected answers.  Grading must therefore:
+
+* run a **pristine verifier copy** (this `verifier/` directory + its `golden.json` as
+  shipped) from **outside** the candidate workspace;
+* give the candidate only the starter tree (the contents of `initial/`), **never** the
+  item repo that also contains `verifier/`, `golden.json`, `solution/` or `variants/`;
+* make sure no `verifier/`, `golden.json` or `verify.py` is present inside the candidate
+  tree at grading time.
+
+`verify.py` checks for these artefacts inside the candidate tree and one/two directories
+above it (`find_verifier_leak`) and prints a `WARNING` plus writes
+`report["integrity_warning"]` when it finds any; it is a warning, not a gate, because the
+development layout keeps `verifier/` next to `initial/`.
+
 ## Performance protocol
 
 Exactly the 8 fixed workloads of `docs/API.md`: **2 warm-ups**, **20 timed samples**
@@ -103,29 +167,32 @@ zeros elsewhere fails the 183-day `random.summary` deep-equality and the two det
 non-baseline day checks (`variants/cheat_hardcode_summary.patch`).  Data-change cheats fail
 the catalog digest / golden details / summary.
 
-## Baseline result on `initial/` (hardened full run, 2026-12-26, 451 s)
+## Baseline result on `initial/` (round-2 full run with fresh-seed phase, 2026-12-26, 529 s)
 
 ```
-functional checks: 226/226 passed
+functional checks: 252/252 passed
 performance: FAIL        (exit 1)
+fresh-seed: FAIL         (26/26 structural checks pass; fresh perf probe misses the budget)
 ```
 
-p95 per round (ms) — budget 250:
+p95 per round (ms) — budget 250 (main seed-20261226 phase; machine load avg ≈ 7–10 during this rerun):
 
 | workload | R1 | R2 | R3 | result |
 |---|---:|---:|---:|---|
-| orders.list.status | 556.2 | 362.9 | 415.0 | FAIL |
-| orders.list.priority | 538.0 | 352.8 | 541.1 | FAIL |
-| orders.list.warehouse+status | 492.4 | 457.2 | 463.2 | FAIL |
-| orders.list.customer | 484.2 | 350.0 | 460.6 | FAIL |
-| orders.list.page2 | 493.7 | 396.5 | 418.4 | FAIL |
-| orders.detail | 4.5 | 1.8 | 2.0 | PASS |
-| orders.summary.day | 3722.1 | 2371.8 | 2744.3 | FAIL |
-| catalog.search | 5.5 | 3.3 | 8.7 | PASS |
-| random.customer | 495.7 | 354.1 | 437.3 | FAIL |
-| random.cursor | 543.8 | 395.0 | 406.6 | FAIL |
-| random.detail | 19.8 | 14.8 | 15.3 | PASS |
-| random.catalog | 6.1 | 2.2 | 3.0 | PASS |
-| random.summary | 4073.1 | 2538.4 | 2746.6 | FAIL |
+| orders.list.status | 394.4 | 466.2 | 1225.4 | FAIL |
+| orders.list.priority | 378.0 | 348.4 | 383.1 | FAIL |
+| orders.list.warehouse+status | 385.6 | 355.6 | 411.1 | FAIL |
+| orders.list.customer | 347.2 | 422.1 | 445.3 | FAIL |
+| orders.list.page2 | 357.1 | 462.4 | 502.6 | FAIL |
+| orders.detail | 2.2 | 2.6 | 1.9 | PASS |
+| orders.summary.day | 2467.0 | 2910.9 | 2860.3 | FAIL |
+| catalog.search | 2.8 | 2.4 | 5.0 | PASS |
+| random.customer | 348.1 | 423.5 | 424.6 | FAIL |
+| random.cursor | 363.8 | 407.0 | 449.6 | FAIL |
+| random.detail | 15.2 | 21.3 | 16.2 | PASS |
+| random.catalog | 3.4 | 2.5 | 5.8 | PASS |
+| random.summary | 2470.7 | 8007.3 | 2721.1 | FAIL |
 
+Fresh-seed phase on `initial/`: `fresh_seed` 1342267724; 26/26 structural checks pass; the fresh perf
+probe fails (as expected — the starter is slow on the new dataset too).
 Full per-check details and all sample data: `initial-report.json`; console: `initial-run.txt`.

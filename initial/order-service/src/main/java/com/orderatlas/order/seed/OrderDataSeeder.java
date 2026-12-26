@@ -22,13 +22,19 @@ import java.util.Random;
  * <p>72,000 orders, 1,200 customers, ~288k order items and ~211k order events,
  * all derived from {@link #SEED}.  No real customer, order or product data is
  * involved.</p>
+ *
+ * <p>The seed defaults to {@code 20261226}.  Set the {@code ORDERATLAS_SEED}
+ * environment variable before starting the stack to seed a different synthetic
+ * dataset (the verifier's fresh-seed phase does this to prove the service really
+ * computes from its database instead of precomputed answers).</p>
  */
 @Component
 public class OrderDataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(OrderDataSeeder.class);
 
-    public static final long SEED = 20261226L;
+    /** Data seed; override at start-up with the ORDERATLAS_SEED environment variable. */
+    public static final long SEED = seedFromEnv(20261226L);
     public static final int CUSTOMER_COUNT = 1200;
     public static final int ORDER_COUNT = 72000;
     public static final int PRODUCT_COUNT = 2400;
@@ -41,6 +47,18 @@ public class OrderDataSeeder implements ApplicationRunner {
     public OrderDataSeeder(JdbcTemplate jdbcTemplate, OrderRepository orderRepository) {
         this.jdbcTemplate = jdbcTemplate;
         this.orderRepository = orderRepository;
+    }
+
+    private static long seedFromEnv(long fallback) {
+        String raw = System.getenv("ORDERATLAS_SEED");
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException exc) {
+            throw new IllegalStateException("ORDERATLAS_SEED is not a long: '" + raw + "'", exc);
+        }
     }
 
     @Override

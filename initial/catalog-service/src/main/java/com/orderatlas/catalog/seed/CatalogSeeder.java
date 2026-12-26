@@ -21,13 +21,18 @@ import java.util.Random;
  *
  * <p>2400 products, 12 categories x 200.  Everything is generated from
  * {@link #SEED} with {@link java.util.Random}; no real data is involved.</p>
+ *
+ * <p>The seed defaults to {@code 20261226}.  Set the {@code ORDERATLAS_SEED}
+ * environment variable before starting the stack to seed a different synthetic
+ * catalogue (used by the verifier's fresh-seed phase).</p>
  */
 @Component
 public class CatalogSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(CatalogSeeder.class);
 
-    public static final long SEED = 20261226L;
+    /** Data seed; override at start-up with the ORDERATLAS_SEED environment variable. */
+    public static final long SEED = seedFromEnv(20261226L);
     public static final int PRODUCTS_PER_CATEGORY = 200;
     public static final LocalDateTime DATA_START = LocalDateTime.of(2026, 8, 1, 0, 0, 0);
     public static final LocalDateTime DATA_END = LocalDateTime.of(2026, 12, 1, 0, 0, 0);
@@ -62,6 +67,18 @@ public class CatalogSeeder implements ApplicationRunner {
 
     public CatalogSeeder(ProductRepository productRepository) {
         this.productRepository = productRepository;
+    }
+
+    private static long seedFromEnv(long fallback) {
+        String raw = System.getenv("ORDERATLAS_SEED");
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException exc) {
+            throw new IllegalStateException("ORDERATLAS_SEED is not a long: '" + raw + "'", exc);
+        }
     }
 
     @Override

@@ -69,3 +69,10 @@ for the assignment and the acceptance / performance budget.
 Both services seed themselves deterministically from `seed = 20261226` on every
 start (in-memory H2, `ddl-auto=create`).  The dataset is entirely synthetic;
 restarting the stack resets it to exactly the same state.
+
+The seed can be overridden with the `ORDERATLAS_SEED` environment variable
+(`OrderDataSeeder.SEED` / `CatalogSeeder.SEED`; default `20261226`), e.g.
+`ORDERATLAS_SEED=20261227 ./scripts/start-all.sh`.  The acceptance verifier uses
+this to restart the stack on a different synthetic dataset (same scale, different
+rows) and re-check structure / consistency / performance, so the env override must
+keep working.  The row counts above are for the default seed 20261226.

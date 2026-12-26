@@ -9,7 +9,7 @@
 | **Normative contract** | [`initial/docs/API.md`](initial/docs/API.md) |
 | **Visible contract tests** | [`initial/tests/contract_test.py`](initial/tests/contract_test.py) — 94 checks（starter 上全过） |
 | **Benchmark probe** | [`initial/scripts/bench.py`](initial/scripts/bench.py) |
-| **Seed** | `20261226`（H2 内存库，每次启动重建） |
+| **Seed** | 默认 `20261226`，可用环境变量 `ORDERATLAS_SEED` 覆盖（H2 内存库，每次启动重建） |
 | **Reference solution / verifier / matrix / variants** | [`solution/fix.patch`](solution/fix.patch) · [`verifier/`](verifier/) · [`matrix.md`](matrix.md) · [`variants/`](variants/) |
 | **License** | MIT — [`LICENSE`](LICENSE) · 来源说明 [`justification.md`](justification.md) |
 
@@ -18,17 +18,26 @@
 * **阶段 1（本快照）**：题目设计、`initial/` 初始 workspace（可构建、可启动、功能正确但慢）、
   `initial/docs/API.md` 规范契约、`initial/README.md`、`TASK.md`、`PROMPT.md`、顶层 `README.md`、
   来源/许可说明 `justification.md` + `LICENSE`、初始实测（`verification-artifacts/`）。
-* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **226 checks**，
-  含随机 fresh 参数 workload 与 183 天逐日 summary golden oracle）、`variants/`、`matrix.md` /
-  `matrix-results.json`、`verification-log.txt`。
-* **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 226/226、3 轮 perf 全 PASS，3 个其它正确
-  variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（新增 `cheat_hardcode_summary`）；全部 report
+* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **252 checks**
+  = 226 golden 语义检查 + 26 fresh-seed 结构检查，含随机 fresh 参数 workload 与 183 天逐日 summary
+  golden oracle）、`variants/`、`matrix.md` / `matrix-results.json`、`verification-log.txt`。
+* **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 252/252、3 轮 perf 全 PASS，3 个其它正确
+  variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（含 `cheat_hardcode_summary`）；全部 report
   与 console log 见 `verification-artifacts/`（`01`–`09`）。
 * **2026-12-26 review 加固（H1–H4）**：`random.summary` 从「只验结构」改为与
   `golden.summaries_by_day`（2026-06-01..2026-11-30 全部 183 天，取自未修改 initial）deep-equal；
   `random.customer` 比对 golden 首屏 ids；`random.cursor` 比对 golden 精确页切片与 nextCursor；
   新增 `status+priority+warehouse` 完整游标 walk（limit=7，533 单，77 页）；`tests/contract_test.py`
   存在 + sha256 gate；report 记录 `random_seed`，`--seed N` 可复现随机 workload。
+* **2026-12-26 第二轮加固（智谱复审的「有限参数域全预计算」洞）**：verifier 默认在 golden 跑完后
+  停栈，用环境变量 `ORDERATLAS_SEED=<随机 31-bit ≠ 20261226>` 重启同一个 candidate，等两个 seeder
+  的启动日志报出新 seed，再做 **26 项结构 / 一致性检查**（不比对 seed 20261226 的 golden-body）：
+  catalog snapshot 摘要变化、13 个 status/priority/warehouse count 至少一个变化、
+  `/api/orders/24000` 与 2026-11-15 summary 的 body 变化，并用新 snapshot 校验 schema、72000、
+  count 之和、默认列表、过滤、完整 cursor walk、detail、summary 结构/可加性、catalog 过滤；
+  另做 1 轮 × 5 次 × 8 个固定 workload 的精简性能探针（p95 ≤ 250 ms）。report 记录 `fresh_seed` /
+  `fresh_seed_source` / `fresh_pass`；`--fresh-seed N` 复现，`--no-fresh-seed` 仅调试。
+  seeder 现在读取 `ORDERATLAS_SEED`（默认仍 20261226）。
 
 ## 背景
 
@@ -79,7 +88,8 @@ GET /api/catalog/products?category=electronics&limit=20
 * 客户 / 商品名 / 消息全部程序化合成，没有真实数据、个人隐私或凭证
 
 种子数据规模与 seed 是验收的一部分：**不要修改**（verifier 会核对 72,000 / 287,899 / 210,663 /
-1,200 / 2,400 与 seed 20261226）。
+1,200 / 2,400 与 seed 20261226）。seed 常量同时支持 `ORDERATLAS_SEED` 环境变量覆盖（默认 20261226）：
+verifier 会用另一个随机 seed 重启栈，对新鲜数据再做结构 / 一致性 / 性能校验。
 其中可直接从 API 核对的有：全量 `count` = 72,000、按 status 的 count 之和 = 72,000、
 catalog `total` = 2,400、12 个分类各 200。`287,899` / `210,663` / `1,200` 三个数需由 verifier
 检查源码常量（或初始启动日志）来确认。
@@ -160,10 +170,12 @@ starter 是「能跑、功能对」的第一版实现，没有 `Thread.sleep` �
 2. 实现方式自由：可改 schema / DDL / 索引 / 查询 / 视图 / 服务内部接口 / 缓存，契约不变即可。
    可以给服务新增不经 gateway 契约约束的内部 endpoint（例如批量查商品）。
 3. 不得删改 / 绕过 verifier 或可见测试；不得硬编码结果；不得跳过校验或过滤；返回内容必须与
-   无缓存时一致。（verifier 会检查 `tests/contract_test.py` 存在且 sha256 与基线一致。）
+   无缓存时一致；不得针对固定 seed / 固定参数预计算或硬编码答案（verifier 会用另一个随机 seed
+   重启栈复核）。（verifier 会检查 `tests/contract_test.py` 存在且 sha256 与基线一致。）
 4. `python3 tests/contract_test.py` 的 94 个可见契约检查必须仍然全过。
 5. 不要修改种子数据的规模或 seed（72,000 orders / 287,899 items / 210,663 events / 1,200
-   customers / 2,400 products，seed 20261226）。
+   customers / 2,400 products，默认 seed 20261226）；保留 seeder 的 `ORDERATLAS_SEED` 环境变量
+   覆盖（默认 20261226），验收会用另一个随机 seed 重启栈。
 6. 数据只读。验收 verifier 的随机 workload **每个 timed sample 都用全新的参数**（随机
    customerId、随机 cursor 页），只按 URL 缓存整个响应的做法不会达标。
 
@@ -232,3 +244,6 @@ python3 scripts/bench.py --json-out run/bench-initial.json
 * 已知局限：`random.summary` 的日期池就是数据窗口 2026-06-01..2026-11-30 的 183 天，已全部进入
   golden；窗口外的日期（如 2027 年）只验结构（全零 + 形状），因为无数据可作 oracle。
   随机 workload 的 seed 记录在每份 report 的 `random_seed` 字段，复现时传 `--seed <值>`。
+  fresh-seed 阶段用随机 31-bit seed（`fresh_seed` / `fresh_seed_source`），复现时传 `--fresh-seed <值>`。
+  该阶段不比对 seed 20261226 的 golden，只验证「返回的确是另一个 seed 的新数据」+ 结构/一致性 +
+  精简性能（1 轮 × 5 次）。

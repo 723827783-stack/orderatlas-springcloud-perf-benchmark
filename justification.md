@@ -70,7 +70,10 @@ CANCELLED 3,644.  Priority mix: NORMAL 50,407 · HIGH 15,786 · URGENT 5,807.
 Warehouses: `WH-EAST`, `WH-NORTH`, `WH-SOUTH`, `WH-WEST`.
 
 The seeds and row counts are part of the fixture contract: the verifier checks
-them, and a candidate must not change them.
+them, and a candidate must not change them.  The seeders also honour an
+`ORDERATLAS_SEED` environment variable (default `20261226`): the verifier restarts
+the candidate on a different synthetic seed and re-checks structure / consistency /
+performance so precomputed answers for the fixed seed cannot pass.
 
 ## The anti-patterns planted in the starter (design note — not for the solver)
 
@@ -125,6 +128,6 @@ are included in this snapshot.
    TASK.md + initial + docs + `solution/` + `verifier/`.
 2. 环境能独立启动并稳定复现 —— JDK 21 + Maven + Python 3 stdlib only; embedded
    H2; fixed seed; `scripts/build.sh` + `scripts/start-all.sh`.
-3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— `verifier/verify.py`, 226 checks (2026-12-26 review H1–H4 加固并全量重跑；review 记录见 `reviews/review-2026-12-26.md`).
+3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— `verifier/verify.py`, 252 checks (2026-12-26 review H1–H4 + 第二轮 fresh-seed 加固并全量重跑；review 记录见 `reviews/review-2026-12-26.md` 与 `reviews/HARDENING_2026-12-26.md`).
 4. 不完整实现与规避测试不通过；不同正确实现均通过 —— `variants/` + `matrix.md` (9 cases, incl. `cheat_hardcode_summary`: 加固前 verifier 曾放行, 加固后 FAIL).
 5. 附来源与授权说明 —— this file + `LICENSE`.

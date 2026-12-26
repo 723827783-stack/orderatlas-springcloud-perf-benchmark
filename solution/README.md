@@ -76,16 +76,17 @@ copy — `verifier/` and `initial/` in the repo are untouched):
   run: `random.cursor` 21.0 ms.
 * Full report: [`verifier-report.json`](verifier-report.json).
 
-**Stage 3 full re-run after hardening (default ports, 226 checks)** — the
-`verifier/verify.py` hardened 2026-12-26 after review H1–H4 (no `--use-running`,
-default 8080–8082) on a fresh copy of `initial/` with this patch applied:
-**226/226 functional checks passed**, performance PASS in **all 3 rounds**;
-worst p95 **15.28 ms** (`random.cursor`). Full report and console log:
+**Round 2 full re-run after hardening (default ports, 252 checks)** — the
+`verifier/verify.py` hardened 2026-12-26 after review H1–H4 and the 智谱 round-2 review
+(no `--use-running`, default 8080–8082) on a fresh copy of `initial/` with this patch
+applied: **252/252 functional checks passed** (226 golden/semantic + 26 fresh-seed
+structural), performance PASS in **all 3 rounds**, **fresh-seed phase PASS**
+(ORDERATLAS_SEED 1860747214; 26/26 fresh checks + fresh perf PASS); worst p95
+**15.1 ms** (`random.cursor`). Full report and console log:
 [`verification-artifacts/02-reference-full.json`](../verification-artifacts/02-reference-full.json) ·
 [`.log`](../verification-artifacts/02-reference-full.log); summary in
-[`matrix.md`](../matrix.md).  (The earlier 214-check full re-run before hardening gave
-214/214 and worst p95 24.8 ms; the 211-check `--use-running` report above is older still
-and is kept as a historical artifact only — it predates the hardening.)
+[`matrix.md`](../matrix.md).  (Round 1: 214 → 226 checks, worst p95 24.8 → 15.28 ms;
+the 211-check `--use-running` report above is kept as a historical artifact only.)
 
 ### Extra checks (run against the reference tree before generating the patch)
 
