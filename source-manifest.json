@@ -3,7 +3,7 @@
   "project": "clawhunt-19002-orderatlas",
   "problem": "ClawHunt #19002 \u2014 OrderAtlas: Spring Cloud microservice order-fulfilment API performance optimisation (Java 21 \u00b7 Spring Boot 3.3.5 \u00b7 Spring Cloud 2023.0.3 \u00b7 H2)",
   "repository": "https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark",
-  "generated_at": "2026-12-26T05:45:52Z",
+  "generated_at": "2026-12-26T05:53:34Z",
   "license": "MIT",
   "license_file": "LICENSE",
   "copyright": "Copyright (c) 2026 OrderAtlas Benchmark Authors",
@@ -26,8 +26,8 @@
     ],
     "reason": "source-manifest.json is the manifest itself; verification-log.txt, verification-artifacts/*.json|*.log|*.txt and matrix-results.json are generated evidence reproducible by re-running verifier/verify.py; verifier/initial-report.json + verifier/initial-run.txt are the baseline-run report (byte-identical copies live in verification-artifacts/); solution/verifier-report.json and solution/bench-3rounds.json are measurement outputs reproducible by re-running the verifier / bench.py; initial/*/target/* are Maven build outputs and initial/run/* is local runtime state (logs, pids) \u2014 both already listed in .gitignore; .git/.venv/.idea/.vscode/__pycache__ and *.pyc/.DS_Store are local artefacts. None of the excluded files are authored source: every authored file is listed above."
   },
-  "file_count": 87,
-  "total_bytes": 1201815,
+  "file_count": 89,
+  "total_bytes": 1225979,
   "files": [
     {
       "path": ".gitignore",
@@ -37,8 +37,8 @@
     },
     {
       "path": "BUYER_START_HERE.md",
-      "sha256": "81be190c25d6d3416e33e2947e0cdcef7c991039a6b5f7bace4a978cf215796e",
-      "size": 13175,
+      "sha256": "9776c944de87ebf79c354a100705aa5483f0b547668a34889e276ec0ab669126",
+      "size": 13498,
       "role": "docs"
     },
     {
@@ -55,14 +55,20 @@
     },
     {
       "path": "README.md",
-      "sha256": "9e6e9322826cc611df229d6ce6a34a15bbe19439f228c28e782a67e314c66669",
-      "size": 7949,
+      "sha256": "a1133aa504e2c4b9f6175d93efe758921a20832287965ca949de262c5ce5ea92",
+      "size": 8919,
       "role": "docs"
     },
     {
       "path": "TASK.md",
       "sha256": "8d91c80a923641edb5aec6f045206680cf08724693e6a3a6461de8358fc994a1",
       "size": 17710,
+      "role": "docs"
+    },
+    {
+      "path": "THIRD-PARTY-LICENSES.md",
+      "sha256": "4880bbbf72e9d80f402171edc58a179a4ea024a5820094f86700defb4d1ce802",
+      "size": 6821,
       "role": "docs"
     },
     {
@@ -469,8 +475,8 @@
     },
     {
       "path": "variants/README.md",
-      "sha256": "8f3e64e8d34b8e7f9125fa9f5b6eabaa67291006e3c45801eab0e6ad65c7fb17",
-      "size": 9812,
+      "sha256": "7c295caa3fefc5a42ad6c34b7e43ee11811d5d14af43e02e0ba9fd0bc62ae36e",
+      "size": 14080,
       "role": "variant"
     },
     {
@@ -516,9 +522,15 @@
       "role": "variant"
     },
     {
+      "path": "verification-artifacts/10-clean-clone-report.md",
+      "sha256": "30ce6b87c4c6979322815c834d971fe671c457b79dbdffc207bd1130259ef169",
+      "size": 10514,
+      "role": "evidence"
+    },
+    {
       "path": "verification-artifacts/README.md",
-      "sha256": "c23ad059020312f11d07132f18cad7391f12e9839294dcee518cb862d96a9b13",
-      "size": 4702,
+      "sha256": "8cbdc4eb23cb49dde5fcd80f459d5560d495b39eecdbe93d17d5047bb817d5e3",
+      "size": 5970,
       "role": "evidence"
     },
     {

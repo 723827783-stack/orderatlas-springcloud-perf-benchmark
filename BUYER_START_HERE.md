@@ -29,10 +29,10 @@ the delivery commit.
 | # | Criterion | Evidence |
 |---|---|---|
 | 1 | 完整题包：任务说明、初始 workspace、参考解、verifier 齐全 | `PROMPT.md` (solver-facing, no root cause / no solution), `TASK.md` (design notes + the 5 criteria), `initial/` (starter — builds, starts, 94/94 visible contract tests pass), `solution/fix.patch`, `verifier/verify.py` + `verifier/golden.json` (252 checks) |
-| 2 | 环境能独立启动并稳定复现 | JDK 21 + Maven 3.9 + Python 3.9+ stdlib only; **embedded H2**, no DB / Docker / Eureka; fixed seed `20261226` (72,000 orders · 287,899 items · 210,663 events · 1,200 customers · 2,400 products in 12 categories), re-seeded on every start; `initial/scripts/build.sh` + `start-all.sh`; `matrix.md` 9/9 matched expectation; `verification-artifacts/01`–`09`; `verification-log.txt`; every report records its `random_seed` (`--seed N` replays it) |
+| 2 | 环境能独立启动并稳定复现 | JDK 21 + Maven 3.9 + Python 3.9+ stdlib only; **embedded H2**, no DB / Docker / Eureka; fixed seed `20261226` (72,000 orders · 287,899 items · 210,663 events · 1,200 customers · 2,400 products in 12 categories), re-seeded on every start; `initial/scripts/build.sh` + `start-all.sh`; `matrix.md` 9/9 matched expectation; `verification-artifacts/01`–`09`; `verification-log.txt`; every report records its `random_seed` (`--seed N` replays it); **clean-clone run** (fresh `git clone` at `bb2ec97` → build 2.7 s → start 9.2 s → 94/94 contract → verifier PASS on the reference) in `verification-artifacts/10-clean-clone-report.md` (warm `~/.m2` stated) |
 | 3 | verifier 独立设计复核，覆盖功能与回归，含正确性检查，适用时含性能 | `verifier/verify.py`: **252 functional checks** (226 golden/semantic: golden deep-equality, 24 filter combos, cursor walks incl. a full status+priority+warehouse walk, 22 invalid-value cases, summary additivity, seed invariants, catalog digest, visible-test sha256 gate, anti-cheat **+ 26 fresh-seed structural checks on a random new `ORDERATLAS_SEED` dataset**) **+ a separate perf gate**: p95 ≤ 250 ms, 8 fixed + 5 randomised **fresh-parameter** workloads, 2 warm-ups, 3 rounds × 20 samples (summary 10, `random.summary` 5). `random.summary` deep-equals a **183-day golden summary oracle**; `random.customer` compares first-page ids; `random.cursor` compares the exact golden page slice + nextCursor. **Honest caveat:** designed and reviewed by authoring AI agents (internal subagent review, see `reviews/review-2026-12-26.md`), **not** by a named human engineer or a third party — see Known limitations. |
 | 4 | 不完整实现与规避测试不通过；不同正确实现均通过 | `matrix.md` / `matrix-results.json`: `initial` **FAIL** (252/252 functional, perf 8007.3 ms); `reference` **PASS** 252/252, worst p95 15.1 ms, fresh-seed PASS; 3 further correct variants **PASS** (30.5 / 223.4 / 12.6 ms, all fresh-seed PASS); `incomplete-no-index-no-summary` **FAIL** (8345.0 ms); `cheat-fake-count` **FAIL** 208/252; `cheat-response-cache` **FAIL** (252/252 functional, but the 3 fresh-parameter workloads miss the cache: `random.customer` 428.8–921.0 ms, `random.cursor` 434.3–615.2 ms, `random.summary` 2.82–4.27 s); **`cheat-hardcode-summary` FAIL** (hardcodes the 6 non-zero golden summary ranges → 249/252: two non-baseline day checks + one fresh-seed summary-diff check + all 3 `random.summary` rounds fail; the pre-hardening verifier had passed it 214/214 + perf PASS — review H1) |
-| 5 | 附来源与授权说明 | `LICENSE` (MIT, Copyright (c) 2026 OrderAtlas Benchmark Authors), `justification.md`, `source-manifest.json` (87 files, SHA-256), `verify_sources.py` → OK, origin `original-synthetic`, synthetic data only |
+| 5 | 附来源与授权说明 | `LICENSE` (MIT, Copyright (c) 2026 OrderAtlas Benchmark Authors), `justification.md`, `source-manifest.json` (89 files, SHA-256), `verify_sources.py` → OK, origin `original-synthetic`, synthetic data only; `THIRD-PARTY-LICENSES.md` (direct deps, versions, licenses checked against POMs/jars; no third-party data) |
 
 Read first if you only have two minutes: **`matrix.md`** (one table),
 **`verification-artifacts/02-reference-full.json`** (the reference PASS, 252/252),
@@ -143,10 +143,10 @@ verifier had passed (review H1).
   `solution/verifier-report.json`, `solution/bench-3rounds.json`), plus
   `initial/*/target/*` and `initial/run/*` (build output / local runtime state,
   both already gitignored). See `excluded_from_manifest.patterns` and its
-  `reason`. Every authored file is listed (87 files).
+  `reason`. Every authored file is listed (89 files).
 
 ## One-command integrity check
 
 ```bash
-python3 verify_sources.py     # 87 files SHA-256 match, MIT license, secret scan 0 findings
+python3 verify_sources.py     # 89 files SHA-256 match, MIT license, secret scan 0 findings
 ```

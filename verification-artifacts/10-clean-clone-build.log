@@ -1,0 +1,200 @@
+== environment ==
+now: 2026-12-26T13:47:01+0800
+Darwin 192.168.1.245 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+Apple M4
+hw.memsize: 17179869184
+13:47  up 22:22, 1 user, load averages: 5.05 6.88 7.14
+
+$ /Users/baobao/.local/jdk/jdk-21.0.5.jdk/bin/java -version
+openjdk version "21.0.5" 2024-10-15 LTS
+OpenJDK Runtime Environment (build 21.0.5+11-LTS)
+OpenJDK 64-Bit Server VM (build 21.0.5+11-LTS, mixed mode, sharing)
+
+$ ~/.local/apache-maven-3.9.16/bin/mvn -version
+Apache Maven 3.9.16 (2bdd9fddda4b155ebf8000e807eb73fd829a51d5)
+Maven home: /Users/baobao/.local/apache-maven-3.9.16
+Java version: 21.0.5, vendor: BellSoft, runtime: /Users/baobao/.local/jdk/jdk-21.0.5.jdk
+Default locale: zh_CN_#Hans, platform encoding: UTF-8
+OS name: "mac os x", version: "27.2.1", arch: "aarch64", family: "mac"
+
+maven local repo (default): /Users/baobao/.m2/repository
+drwxr-xr-x@ 13 baobao  staff  416 Dec 26 09:21 /Users/baobao/.m2/repository
+106M	/Users/baobao/.m2/repository
+files: 1785
+h2 jar: _remote.repositories h2-2.2.224.jar h2-2.2.224.jar.sha1 h2-2.2.224.pom h2-2.2.224.pom.sha1 
+
+== clone ==
+bb2ec978ce7d6982880d7775530e4c33583748f9
+bb2ec978ce7d6982880d7775530e4c33583748f9 2026-12-26 13:45:52 +0800 docs: point BUYER_START_HERE at the round-2 delivery commit (252-check verifier)
+-- tracked files in clone initial: 61
+-- target/run present before build? --
+ls: initial/*/target: No such file or directory
+ls: initial/run: No such file or directory
+
+
+===== ./scripts/build.sh (cwd: clone/initial) =====
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] OrderAtlas benchmark                                               [pom]
+[INFO] OrderAtlas :: gateway                                              [jar]
+[INFO] OrderAtlas :: order-service                                        [jar]
+[INFO] OrderAtlas :: catalog-service                                      [jar]
+[INFO] 
+[INFO] ----------------< com.orderatlas:orderatlas-benchmark >-----------------
+[INFO] Building OrderAtlas benchmark 1.0.0                                [1/4]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] -----------------------< com.orderatlas:gateway >-----------------------
+[INFO] Building OrderAtlas :: gateway 1.0.0                               [2/4]
+[INFO]   from gateway/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ gateway ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 0 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ gateway ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 1 source file with javac [debug parameters release 21] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ gateway ---
+[INFO] skip non existing resourceDirectory /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/gateway/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ gateway ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ gateway ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.4.2:jar (default-jar) @ gateway ---
+[INFO] Building jar: /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/gateway/target/gateway-1.0.0.jar
+[INFO] 
+[INFO] --- spring-boot:3.3.5:repackage (repackage) @ gateway ---
+[INFO] Replacing main artifact /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/gateway/target/gateway-1.0.0.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/gateway/target/gateway-1.0.0.jar.original
+[INFO] 
+[INFO] --------------------< com.orderatlas:order-service >--------------------
+[INFO] Building OrderAtlas :: order-service 1.0.0                         [3/4]
+[INFO]   from order-service/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ order-service ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 0 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ order-service ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 33 source files with javac [debug parameters release 21] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ order-service ---
+[INFO] skip non existing resourceDirectory /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/order-service/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ order-service ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ order-service ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.4.2:jar (default-jar) @ order-service ---
+[INFO] Building jar: /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/order-service/target/order-service-1.0.0.jar
+[INFO] 
+[INFO] --- spring-boot:3.3.5:repackage (repackage) @ order-service ---
+[INFO] Replacing main artifact /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/order-service/target/order-service-1.0.0.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/order-service/target/order-service-1.0.0.jar.original
+[INFO] 
+[INFO] -------------------< com.orderatlas:catalog-service >-------------------
+[INFO] Building OrderAtlas :: catalog-service 1.0.0                       [4/4]
+[INFO]   from catalog-service/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ catalog-service ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 0 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ catalog-service ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 12 source files with javac [debug parameters release 21] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ catalog-service ---
+[INFO] skip non existing resourceDirectory /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/catalog-service/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ catalog-service ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ catalog-service ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.4.2:jar (default-jar) @ catalog-service ---
+[INFO] Building jar: /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/catalog-service/target/catalog-service-1.0.0.jar
+[INFO] 
+[INFO] --- spring-boot:3.3.5:repackage (repackage) @ catalog-service ---
+[INFO] Replacing main artifact /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/catalog-service/target/catalog-service-1.0.0.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /private/tmp/orderatlas-cleanclone-20261226-1352/repo/initial/catalog-service/target/catalog-service-1.0.0.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for OrderAtlas benchmark 1.0.0:
+[INFO] 
+[INFO] OrderAtlas benchmark ............................... SUCCESS [  0.001 s]
+[INFO] OrderAtlas :: gateway .............................. SUCCESS [  0.938 s]
+[INFO] OrderAtlas :: order-service ........................ SUCCESS [  0.500 s]
+[INFO] OrderAtlas :: catalog-service ...................... SUCCESS [  0.210 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.790 s
+[INFO] Finished at: 2026-12-26T13:47:06+08:00
+[INFO] ------------------------------------------------------------------------
+
+real	0m2.670s
+user	0m8.135s
+sys	0m0.483s
+
+
+===== ./scripts/start-all.sh =====
+starting catalog-service on :8082 (pid 69476, -Xmx512m)
+catalog-service is UP on :8082
+starting order-service on :8081 (pid 69502, -Xmx1024m)
+order-service is UP on :8081
+starting gateway on :8080 (pid 69537, -Xmx384m)
+gateway is UP on :8080
+
+OrderAtlas is up:  http://127.0.0.1:8080/api/orders  |  http://127.0.0.1:8080/api/catalog/products
+
+real	0m9.176s
+user	0m0.117s
+sys	0m0.175s
+
+
+===== python3 tests/contract_test.py =====
+OrderAtlas contract tests against http://127.0.0.1:8080
+
+94/94 checks passed
+OK — contract tests passed
+
+
+===== python3 scripts/bench.py --quick =====
+
+=== round 1/1 (samples=3, warm-up=1, budget p95 <= 250 ms) ===
+workload                         n    p50 ms    p95 ms    max ms  result
+orders.list.status               3     496.4     523.7     523.7  FAIL
+orders.list.priority             3     457.3     468.8     468.8  FAIL
+orders.list.warehouse+status     3     442.1     480.4     480.4  FAIL
+orders.list.customer             3     420.0     435.5     435.5  FAIL
+orders.list.page2                3     436.4     436.8     436.8  FAIL
+orders.detail                    3       3.4       4.7       4.7  PASS
+orders.summary.day               3    2918.9    3000.6    3000.6  FAIL
+catalog.search                   3       4.3       5.6       5.6  PASS
+
+=== overall ===
+FAIL — p95 above budget:
+  round 1 / orders.list.status: p95 523.69 ms
+  round 1 / orders.list.priority: p95 468.77 ms
+  round 1 / orders.list.warehouse+status: p95 480.44 ms
+  round 1 / orders.list.customer: p95 435.52 ms
+  round 1 / orders.list.page2: p95 436.82 ms
+  round 1 / orders.summary.day: p95 3000.63 ms

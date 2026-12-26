@@ -1,0 +1,70 @@
+OrderAtlas verifier — repo=/tmp/orderatlas-cleanclone-20261226-1352/repo/initial base=http://127.0.0.1:8080 quick=True
+random seed: 9399033460376431717 (source: os.urandom; replay with --seed 9399033460376431717)
+fresh seed: 123387397 (source: os.urandom; replay with --fresh-seed 123387397)
+WARNING: verifier/golden artefacts found inside or next to the candidate tree: /tmp/orderatlas-cleanclone-20261226-1352/repo/verifier/golden.json, /tmp/orderatlas-cleanclone-20261226-1352/repo/verifier/verify.py — grading must use a pristine verifier copy outside the candidate workspace and the candidate must not ship verifier/ or golden.json (this run is a development run)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+
+=== performance: 1 round(s) x 3 samples (summary cap 10), 1 warm-up, budget p95 <= 250 ms ===
+random seed: 9399033460376431717 (replay with --seed 9399033460376431717)
+-- round 1/1
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed     3     461.8     492.6     492.6  FAIL
+   orders.list.priority           fixed     3     453.9     488.6     488.6  FAIL
+   orders.list.warehouse+status   fixed     3     412.9     423.8     423.8  FAIL
+   orders.list.customer           fixed     3     404.7     411.3     411.3  FAIL
+   orders.list.page2              fixed     3     427.5     484.3     484.3  FAIL
+   orders.detail                  fixed     3       2.0       2.6       2.6  PASS
+   orders.summary.day             fixed     3    2641.7    2649.8    2649.8  FAIL
+   catalog.search                 fixed     3       4.1       4.3       4.3  PASS
+   random.customer                random    3     408.6     439.6     439.6  FAIL
+   random.cursor                  random    3     124.7     179.2     179.2  PASS
+   random.detail                  random    3      16.8      18.0      18.0  PASS
+   random.catalog                 random    3       3.0       3.2       3.2  PASS
+   random.summary                 random    2    2541.6    2680.3    2680.3  FAIL
+
+=== performance overall: FAIL ===
+  - round 1 / orders.list.status: p95 492.63 ms
+  - round 1 / orders.list.priority: p95 488.65 ms
+  - round 1 / orders.list.warehouse+status: p95 423.75 ms
+  - round 1 / orders.list.customer: p95 411.31 ms
+  - round 1 / orders.list.page2: p95 484.33 ms
+  - round 1 / orders.summary.day: p95 2649.77 ms
+  - round 1 / random.customer: p95 439.59 ms
+  - round 1 / random.summary: p95 2680.32 ms
+
+=== fresh-seed phase: ORDERATLAS_SEED=123387397 — structural / consistency / perf only ===
+    (different seed => different synthetic dataset; seed-20261226 golden bodies are not compared)
+
+=== fresh-seed performance: 1 round x 3 samples, 1 warm-up, budget p95 <= 250 ms ===
+   workload                           n    p50 ms    p95 ms    max ms  result
+   fresh.orders.list.status           3     568.5     595.5     595.5  FAIL
+   fresh.orders.list.priority         3     532.8     548.6     548.6  FAIL
+   fresh.orders.list.warehouse+status   3     527.1     542.7     542.7  FAIL
+   fresh.orders.list.customer         3     522.7     522.9     522.9  FAIL
+   fresh.orders.list.page2            3     519.0     522.3     522.3  FAIL
+   fresh.orders.detail                3       6.4       8.9       8.9  PASS
+   fresh.orders.summary.day           3    3068.0    3194.2    3194.2  FAIL
+   fresh.catalog.search               3       4.1       6.4       6.4  PASS
+fresh-seed performance: FAIL
+  - fresh / fresh.orders.list.status: p95 595.49 ms
+  - fresh / fresh.orders.list.priority: p95 548.62 ms
+  - fresh / fresh.orders.list.warehouse+status: p95 542.67 ms
+  - fresh / fresh.orders.list.customer: p95 522.87 ms
+  - fresh / fresh.orders.list.page2: p95 522.26 ms
+  - fresh / fresh.orders.summary.day: p95 3194.24 ms
+fresh-seed structural checks: 26/26 passed
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 247/247 passed
+performance: FAIL
+fresh-seed phase: FAIL (ORDERATLAS_SEED=123387397, see FRESH-SEED failures)
+RESULT: FAIL
+========================================================================
+report written to /tmp/orderatlas-cleanclone-20261226-1352/05-verify-quick-initial.json
+exit=1
+verify_quick_end 2026-12-26T13:50:44+0800

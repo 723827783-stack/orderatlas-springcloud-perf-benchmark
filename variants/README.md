@@ -38,6 +38,41 @@ All seven matched their expectation. "worst p95" is the largest per-workload p95
 For `cheat_hardcode_summary` the worst latency is 16.2 ms — the perf gate fails because all 3
 `random.summary` rounds fail response validation (the body is not the golden summary), not the budget.
 
+## Algorithm routes — b / c / d are different implementations, not renames
+
+Added 2026-12-26 (round 3; docs only, no rerun — the measured PASS evidence is the same
+`03`/`04`/`05` reports).  The three correct variants each replace a **different part** of the
+reference design with a different algorithm; they are not the same patch with renamed
+variables.  Verified by applying each patch to a fresh `git archive` of `initial/` and
+`diff -rq`-ing the resulting tree against the reference tree (`initial/` + `solution/fix.patch`).
+
+| dimension | reference | `variant_b_offset_pagination` | `variant_c_no_summary_rewrite` | `variant_d_catalog_snapshot` |
+|---|---|---|---|---|
+| order-list pagination | SQL keyset predicate pushed into the page query: `(created_at < ? or (created_at = ? and id < ?))`, `order by created_at desc, id desc limit ?` | **`COUNT(*)` of the rows before the cursor** (same `created_at > ? or (created_at = ? and id >= ?)` boundary), then a plain **`limit ? offset ?`** on the indexed ordered scan — no keyset predicate in the page query | = reference | = reference (keyset) |
+| list row enrichment | one batched `IN` for line items, `findAllById` for customers, catalog via the new internal batch endpoint | = reference | = reference | batched `IN` + `findAllById`; catalog from the in-memory `CatalogSnapshot` below |
+| summary | SQL `GROUP BY` (`orders` by status/warehouse; `order_items` by product) + product→category index | = reference | **starter `SummaryService` left untouched** (byte-identical to `initial/`): Java loop over the range's orders, N+1 item lookups, catalog walk — only the new secondary indexes make it fit the budget | SQL `GROUP BY`, same shape as reference; product→category from `CatalogSnapshot` |
+| catalog access | catalog-service gains internal `POST /internal/catalog/products/batch` + `GET /internal/catalog/product-categories` (DTOs, controller, `CatalogQueryService`); order-service gets matching Feign methods/DTOs | = reference | = reference | **no catalog-service change at all**: one new order-service `@Component CatalogSnapshot` lazily loads the seeded catalogue once through the *existing public* API (`GET /api/catalog/categories` + paged `GET /api/catalog/products`; 12 categories, pages of 100) and keeps `productsById` / `categoryByProduct` in memory (`volatile` snapshot, double-checked locking). No new endpoints, no batch DTOs. |
+| indexes (`OrderDataSeeder`) | secondary `INDEX_DDL` indexes created after bulk load | = reference | = reference | = reference |
+| tree diff vs reference | — | **exactly 1 file differs**: `OrderQueryService.java` | **exactly 1 file differs**: `SummaryService.java` | **no internal-catalog code**: the reference's catalog-service changes and internal batch DTOs are absent (catalog-service is the starter version); the only changed files vs `initial/` are `CatalogSnapshot.java` (new), `OrderDataSeeder.java`, `OrderQueryService.java`, `SummaryService.java` |
+| measured worst p95 | 15.1 ms | 30.5 ms (extra `COUNT(*)` + OFFSET) | 223.4 ms (summary never rewritten) | 12.6 ms (fewest moving parts) |
+
+What that means in one line each:
+
+* **b** — *pagination by OFFSET instead of keyset push-down*: same contract, but the cursor
+  becomes a counted offset; the page query is `limit ? offset ?` over the indexed
+  `created_at desc, id desc` scan.  Everything else is the reference.
+* **c** — *no summary rewrite at all*: only the list rewrite + indexes + batch catalog work is
+  applied; `SummaryService` stays byte-identical to the starter's Java/N+1 loop and still
+  passes the 250 ms budget on the strength of the indexes alone.
+* **d** — *no internal catalog protocol*: instead of new internal endpoints it snapshots the
+  (immutable, seeded) catalogue once in order-service memory through the public API and reads
+  joins/category data from that map; list = keyset + batched `IN`, summary = SQL `GROUP BY`.
+
+So the three passing alternatives exercise three different mechanisms: OFFSET pagination (b),
+index-only summary (c), and an in-memory catalog snapshot with no internal API (d).  All three
+still return the same visible contract and all three PASS 252/252 + the perf gate + the
+fresh-seed phase (`verification-artifacts/03`–`05`).
+
 ## What each patch does
 
 ### `variant_b_offset_pagination` — correct, PASS

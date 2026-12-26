@@ -73,3 +73,23 @@ The previously delivered 214-check artifacts were overwritten by this hardened r
 are preserved in `../reviews/review-2026-12-26.md` (the review's independent recomputation) and in the
 pre-hardening cheat report above.  Every report now records `random_seed` / `random_seed_source`;
 rerun the same random workloads with `--seed <value>`.
+
+---
+
+## Round 3 — clean-clone reproduction (`10-clean-clone-*`)
+
+A fresh `git clone --depth 1` of the public GitHub repo at `bb2ec97` (no file copied from the
+working tree, no `target/`/`run/` in the clone) was built, started and verified on 2026-12-26
+13:46–13:52 +0800.  Summary: build 2.7 s → start 9.2 s → 94/94 contract → `bench.py --quick`
+FAIL as expected → `verify.py --quick` on the starter FAIL (247/247 functional) → `verify.py`
+(full) on the clone + `solution/fix.patch` **PASS** (252/252, worst p95 15.05 ms, fresh-seed
+PASS, 40.9 s).  The machine **reused a warm `~/.m2` cache** (0 downloads); JDK 21.0.5 / Maven
+3.9.16 were pre-installed.  See [`10-clean-clone-report.md`](10-clean-clone-report.md).
+
+| file | what |
+|---|---|
+| `10-clean-clone-report.md` | narrative: environment, commands, timings, results, caveats |
+| `10-clean-clone-build.log` | env + build + start + 94-check contract + `bench.py --quick` output |
+| `10-clean-clone-verify-quick-initial.{log,json}` | verifier smoke on the pristine clone starter (FAIL, 247/247 functional) |
+| `10-clean-clone-verify-reference.{log,json}` | full verifier on clone + `solution/fix.patch` (PASS, 252/252) |
+| `10-clean-clone-deps.txt` | `mvn dependency:list` (119 unique artifacts) |

@@ -21,6 +21,8 @@ MIT licence, 100 % synthetic data.
 | Initial measurements (raw log + JSON) | [`verification-artifacts/initial-bench.txt`](verification-artifacts/initial-bench.txt) · [`initial-bench.json`](verification-artifacts/initial-bench.json) |
 | Initial contract-test log | [`verification-artifacts/initial-contract.txt`](verification-artifacts/initial-contract.txt) |
 | Provenance, licensing, design rationale | [`justification.md`](justification.md) · [`LICENSE`](LICENSE) |
+| Third-party dependency licenses (direct deps, versions, license evidence) | [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) |
+| Clean-clone reproduction evidence (fresh `git clone` at `bb2ec97` → build → start → verify) | [`verification-artifacts/10-clean-clone-report.md`](verification-artifacts/10-clean-clone-report.md) |
 | Source manifest (SHA-256) + one-command integrity check | [`source-manifest.json`](source-manifest.json) · [`verify_sources.py`](verify_sources.py) |
 | Reference solution / independent verifier / matrix / variants | [`solution/`](solution/README.md) · [`verifier/`](verifier/README.md) · [`matrix.md`](matrix.md) · [`variants/`](variants/README.md) |
 | Matrix results (machine-readable) + full verification log | [`matrix-results.json`](matrix-results.json) · [`verification-log.txt`](verification-log.txt) |
@@ -104,14 +106,21 @@ contract (the verifier checks them).
   from the seed-20261226 baseline. It also warns (`integrity_warning`) when verifier/golden
   artefacts are found inside or next to the candidate tree; grading must use a pristine
   verifier outside the candidate workspace (see `verifier/README.md` § Grading isolation).
+* **Round 3 (docs / evidence only, 2026-12-26)** — [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md)
+  (direct deps, versions and licenses read from POMs / jar metadata; synthetic-data statement); a
+  clean-clone run from the public GitHub repo at `bb2ec97` (build 2.7 s → start 9.2 s → 94/94
+  contract; verifier smoke on the starter; full reference **PASS** 252/252, worst p95 15.05 ms) —
+  [`verification-artifacts/10-clean-clone-report.md`](verification-artifacts/10-clean-clone-report.md);
+  and a `variants/README.md` section showing b/c/d use different algorithm routes. No verifier /
+  golden / solution changes.
 * **Final packaging** — [`BUYER_START_HERE.md`](BUYER_START_HERE.md) (5 criteria → evidence),
-  [`source-manifest.json`](source-manifest.json) (87 files, SHA-256) and
+  [`source-manifest.json`](source-manifest.json) (89 files, SHA-256) and
   [`verify_sources.py`](verify_sources.py) (`python3 verify_sources.py` → OK).
 
 ## Integrity check
 
 ```bash
-python3 verify_sources.py     # 87 files SHA-256 match, MIT license, secret scan 0 findings
+python3 verify_sources.py     # 89 files SHA-256 match, MIT license, secret scan 0 findings
 ```
 
 Hashes cover every authored file; generated evidence, Maven `target/` and
