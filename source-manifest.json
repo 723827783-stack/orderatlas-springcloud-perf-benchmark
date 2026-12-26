@@ -3,7 +3,7 @@
   "project": "clawhunt-19002-orderatlas",
   "problem": "ClawHunt #19002 \u2014 OrderAtlas: Spring Cloud microservice order-fulfilment API performance optimisation (Java 21 \u00b7 Spring Boot 3.3.5 \u00b7 Spring Cloud 2023.0.3 \u00b7 H2)",
   "repository": "https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark",
-  "generated_at": "2026-12-26T09:41:28Z",
+  "generated_at": "2026-12-26T09:41:49Z",
   "license": "MIT",
   "license_file": "LICENSE",
   "copyright": "Copyright (c) 2026 OrderAtlas Benchmark Authors",
@@ -37,7 +37,7 @@
     },
     {
       "path": "BUYER_START_HERE.md",
-      "sha256": "aa4e1fee3b7dce3509caab0ccb382b965b258ec789a836d042167c33eb3b4229",
+      "sha256": "9e7a2af607365baece811f1c0b96dbbcf56928a1b9527b23c9dba910048458ed",
       "size": 14822,
       "role": "docs"
     },
