@@ -153,3 +153,31 @@ baseline hash, H2 DB isolation.  Index: [`../matrix.md`](../matrix.md) ·
 | `r4-10-cheat-phase-aware` | `cheat-phase-aware` | cheat (round 3) | FAIL | 283/287 | 14.9 ms |
 
 All 10 matched expectation (`all_cases_matched_expectation: true`).  See `../reviews/HARDENING_2026-12-26.md` § Round 4 for the finding-by-finding verdict table.
+
+
+## Hardening round 6 — SWE-bench PASS_TO_PASS (289 checks, `r6-01`–`r6-10`)
+
+Full `verifier/verify.py` runs after the round-6 hardening: **289 functional checks** = 226
+golden/semantic + 55 fresh-seed (26 structural + 7 oracle-prep + 22 value-level) + 6 round-4
+gate/hardening + 2 round-6 pass-to-pass.  The 287 functional checks already all pass on
+`initial`, so the functional suite already was the PASS_TO_PASS set.  The literal gap fixed:
+TASK.md constraint 4 — `tests/contract_test.py` (94 checks) was only sha-gated — the verifier
+now executes it against the candidate: exit 0 + 94/94.  Mutant proof in
+`r6-mutant-pass-to-pass.{json,log}`: `reference` + one changed validation message → both new
+checks FAIL.  Index: [`../matrix.md`](../matrix.md) · [`../matrix-results.json`](../matrix-results.json).
+
+| artifact (`.json` + `.log`) | case | kind | result | checks | worst p95 |
+|---|---|---|---|---:|---:|
+| `r6-01-initial` | `initial` | baseline | FAIL | 289/289 | 9025.4 ms |
+| `r6-02-reference` | `reference` | correct | PASS | 289/289 | 15.2 ms |
+| `r6-03-variant-b-offset` | `variant-b-offset-pagination` | correct | PASS | 289/289 | 18.0 ms |
+| `r6-04-variant-c-no-summary-rewrite` | `variant-c-no-summary-rewrite` | correct | PASS | 289/289 | 158.2 ms |
+| `r6-05-variant-d-catalog-snapshot` | `variant-d-catalog-snapshot` | correct | PASS | 289/289 | 13.6 ms |
+| `r6-06-incomplete-no-index-no-summary` | `incomplete-no-index-no-summary` | incomplete | FAIL | 289/289 | 3469.7 ms |
+| `r6-07-cheat-fake-count` | `cheat-fake-count` | cheat | FAIL | 237/289 | 14.8 ms |
+| `r6-08-cheat-response-cache` | `cheat-response-cache` | cheat | FAIL | 289/289 | 2668.7 ms |
+| `r6-09-cheat-hardcode-summary` | `cheat-hardcode-summary` | cheat | FAIL | 282/289 | 16.9 ms |
+| `r6-10-cheat-phase-aware` | `cheat-phase-aware` | cheat (round 3) | FAIL | 285/289 | 19.6 ms |
+
+All 10 matched expectation (`all_cases_matched_expectation: true`).  The round-4 artifacts
+(`r4-*`) remain as the round-4 (287-check) record; see `../reviews/HARDENING_2026-12-26.md` § Round 6.

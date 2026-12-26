@@ -128,6 +128,6 @@ are included in this snapshot.
    TASK.md + initial + docs + `solution/` + `verifier/`.
 2. 环境能独立启动并稳定复现 —— JDK 21 + Maven + Python 3 stdlib only; embedded
    H2; fixed seed; `scripts/build.sh` + `scripts/start-all.sh`.
-3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— `verifier/verify.py`, 287 checks (2026-12-26 review H1–H4 + 第二轮 fresh-seed 结构加固 + 第三轮 fresh-seed 值级 oracle + 第四轮 智谱全量代码审计修，并全量重跑；review 记录见 `reviews/review-2026-12-26.md` 与 `reviews/HARDENING_2026-12-26.md`).
+3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— `verifier/verify.py`, 289 checks (2026-12-26 review H1–H4 + 第二轮 fresh-seed 结构加固 + 第三轮 fresh-seed 值级 oracle + 第四轮 智谱全量代码审计修，并全量重跑；review 记录见 `reviews/review-2026-12-26.md` 与 `reviews/HARDENING_2026-12-26.md`).
 4. 不完整实现与规避测试不通过；不同正确实现均通过 —— `variants/` + `matrix.md` (10 cases, incl. `cheat_hardcode_summary`: 加固前 verifier 曾放行, 加固后 FAIL).
 5. 附来源与授权说明 —— this file + `LICENSE`.

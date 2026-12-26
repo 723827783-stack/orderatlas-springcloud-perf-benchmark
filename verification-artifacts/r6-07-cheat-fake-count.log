@@ -1,0 +1,246 @@
+OrderAtlas verifier — repo=/tmp/r3-cand-cheat-fake-count/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 8694398300790543155 (source: os.urandom; replay with --seed 8694398300790543155)
+fresh seed: 420905299 (source: os.urandom; replay with --fresh-seed 420905299)
+fresh probe seed: 17166625845577024653 (source: os.urandom; replay with --fresh-probe-seed 17166625845577024653)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+  FAIL  seed: total order count is 72000 — 200 count=1
+  FAIL  seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+  FAIL  seed: status counts sum to 72000 — sum=5
+  FAIL  seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+  FAIL  seed: priority counts sum to 72000 — sum=3
+  FAIL  seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+  FAIL  seed: warehouse counts sum to 72000 — sum=4
+  FAIL  orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+  FAIL  orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+  FAIL  orders list: limit=50 -> 50 items, count 12977
+  FAIL  orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+  FAIL  orders filter [status=PENDING]: count == 8682 — 200 count=50
+  FAIL  orders filter [status=PICKING]: count == 12977 — 200 count=50
+  FAIL  orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+  FAIL  orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+  FAIL  orders filter [status=CANCELLED]: count == 3644 — 200 count=50
+  FAIL  orders filter [priority=NORMAL]: count == 50407 — 200 count=50
+  FAIL  orders filter [priority=HIGH]: count == 15786 — 200 count=50
+  FAIL  orders filter [priority=URGENT]: count == 5807 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST]: count == 25186 — 200 count=50
+  FAIL  orders filter [warehouse=WH-NORTH]: count == 12242 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH]: count == 16572 — 200 count=50
+  FAIL  orders filter [warehouse=WH-WEST]: count == 18000 — 200 count=50
+  FAIL  orders filter [customerId=42]: count == 72 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED]: count == 6368 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: count == 533 — 200 count=50
+  FAIL  orders filter [warehouse=WH-NORTH&priority=HIGH]: count == 2658 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH&priority=NORMAL]: count == 11631 — 200 count=50
+  FAIL  orders filter [status=DELIVERED&priority=HIGH]: count == 6258 — 200 count=50
+  FAIL  orders filter [status=CANCELLED&priority=URGENT]: count == 314 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH&status=PENDING]: count == 1989 — 200 count=50
+  FAIL  orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20) — {"count": 20, "items": [{"createdAt": "2026-11-30T23:59:18Z", "customer": {"id": 124, "name": "Custo…
+  FAIL  cursor walk [customerId=42 limit=50]: count stays 72 on every page — [50, 22]
+  FAIL  cursor walk [customerId=42 limit=7]: count stays 72 on every page — [7, 7, 7, 7, 7]
+  FAIL  cursor walk [random customerId=7]: complete (62 orders), no dups, ordered — collected=62 want=62
+  FAIL  cursor walk [random customerId=214]: complete (62 orders), no dups, ordered — collected=62 want=62
+  FAIL  cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: count stays 533 on every page — [7, 7, 7, 7, 7]
+  FAIL  pass-to-pass: tests/contract_test.py exits 0 against the candidate — rc=1; OrderAtlas contract tests against http://127.0.0.1:8080
+FAIL: orders list: default limit 20, total 72000 — len=20 count=20 limit=20
+FAIL: orders list: count ignores limit — 1 != 50
+FAIL: orders cursor walk: stable count (page 4) — 12 != 20
+FAIL: orders cursor walk: collected == count — 72 != 20
+
+90/94 checks passed
+FAILED checks:
+  - orders list: default limit 20, total 72000 — len=20 count=20 lim…
+  FAIL  pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count) — parsed 90/94;  limit — 1 != 50
+FAIL: orders cursor walk: stable count (page 4) — 12 != 20
+FAIL: orders cursor walk: collected == count — 72 != 20
+
+90/94 checks passed
+FAILED checks:
+  - orders list: default limit 20, total 72000 — len=20 count=20 limit=20
+  - orders list: count ignores limit — 1 != 50
+  - orders …
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 8694398300790543155 (replay with --seed 8694398300790543155)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.5       8.4      10.6  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.list.priority           fixed    20       6.7       8.1       9.9  FAIL
+       ! sample 1 body: count 50 != expected 5807
+       ! sample 2 body: count 50 != expected 5807
+   orders.list.warehouse+status   fixed    20       7.1       9.1       9.8  FAIL
+       ! sample 1 body: count 50 != expected 6368
+       ! sample 2 body: count 50 != expected 6368
+   orders.list.customer           fixed    20       6.9       7.8       8.5  FAIL
+       ! sample 1 body: count 50 != expected 72
+       ! sample 2 body: count 50 != expected 72
+   orders.list.page2              fixed    20       6.4       7.9      10.7  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.detail                  fixed    20       5.5       6.2       6.4  PASS
+   orders.summary.day             fixed    10       1.6       1.8       1.8  PASS
+   catalog.search                 fixed    20       3.4       6.5       7.4  PASS
+   random.customer                random   20       6.9       8.2       8.6  FAIL
+       ! sample 1 validation: count 50 != expected 61
+       ! sample 2 validation: count 50 != expected 64
+   random.cursor                  random   20       9.7      14.8      15.1  FAIL
+       ! sample 1 validation: count 10 != expected 12977
+       ! sample 2 validation: count 50 != expected 15786
+   random.detail                  random   20       4.9       5.7       5.9  PASS
+   random.catalog                 random   20       2.6       5.7       6.0  PASS
+   random.summary                 random    5       2.7       3.0       3.0  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       6.0      10.2      10.3  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.list.priority           fixed    20       6.0       7.5       8.2  FAIL
+       ! sample 1 body: count 50 != expected 5807
+       ! sample 2 body: count 50 != expected 5807
+   orders.list.warehouse+status   fixed    20       5.7       6.3       8.7  FAIL
+       ! sample 1 body: count 50 != expected 6368
+       ! sample 2 body: count 50 != expected 6368
+   orders.list.customer           fixed    20       5.5       6.3       6.5  FAIL
+       ! sample 1 body: count 50 != expected 72
+       ! sample 2 body: count 50 != expected 72
+   orders.list.page2              fixed    20       5.3       7.4      10.4  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.detail                  fixed    20       4.4       6.5       7.2  PASS
+   orders.summary.day             fixed    10       1.1       1.2       1.2  PASS
+   catalog.search                 fixed    20       2.5       6.0       6.3  PASS
+   random.customer                random   20       5.8       6.9       7.0  FAIL
+       ! sample 1 validation: count 50 != expected 66
+       ! sample 3 validation: count 50 != expected 57
+   random.cursor                  random   20       9.0      11.9      18.0  FAIL
+       ! sample 1 validation: count 50 != expected 3644
+       ! sample 2 validation: count 20 != expected 15786
+   random.detail                  random   20       4.1       4.5       4.5  PASS
+   random.catalog                 random   20       2.5       4.4       6.5  PASS
+   random.summary                 random    5       2.7       3.0       3.0  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       5.0       5.6       8.7  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.list.priority           fixed    20       4.6       5.1       7.2  FAIL
+       ! sample 1 body: count 50 != expected 5807
+       ! sample 2 body: count 50 != expected 5807
+   orders.list.warehouse+status   fixed    20       5.3       7.8       7.9  FAIL
+       ! sample 1 body: count 50 != expected 6368
+       ! sample 2 body: count 50 != expected 6368
+   orders.list.customer           fixed    20       4.7       5.8       8.2  FAIL
+       ! sample 1 body: count 50 != expected 72
+       ! sample 2 body: count 50 != expected 72
+   orders.list.page2              fixed    20       4.4       5.2       5.5  FAIL
+       ! sample 1 body: count 50 != expected 12977
+       ! sample 2 body: count 50 != expected 12977
+   orders.detail                  fixed    20       4.3       5.2       5.2  PASS
+   orders.summary.day             fixed    10       1.0       2.7       2.7  PASS
+   catalog.search                 fixed    20       2.6       4.4       5.8  PASS
+   random.customer                random   20       5.5       6.1       6.4  FAIL
+       ! sample 1 validation: count 50 != expected 65
+       ! sample 3 validation: count 50 != expected 59
+   random.cursor                  random   20       7.9      10.1      10.2  FAIL
+       ! sample 1 validation: count 20 != expected 15786
+       ! sample 2 validation: count 10 != expected 5807
+   random.detail                  random   20       3.8       5.9       5.9  PASS
+   random.catalog                 random   20       2.1       2.7       3.8  PASS
+   random.summary                 random    5       2.5       2.5       2.5  PASS
+
+=== performance overall: FAIL ===
+  - round 1 / orders.list.status: p95 8.43 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 1 / orders.list.priority: p95 8.11 ms (sample 1 body: count 50 != expected 5807; sample 2 body: count 50 != expected 5807)
+  - round 1 / orders.list.warehouse+status: p95 9.14 ms (sample 1 body: count 50 != expected 6368; sample 2 body: count 50 != expected 6368)
+  - round 1 / orders.list.customer: p95 7.85 ms (sample 1 body: count 50 != expected 72; sample 2 body: count 50 != expected 72)
+  - round 1 / orders.list.page2: p95 7.89 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 1 / random.customer: p95 8.16 ms (sample 1 validation: count 50 != expected 61; sample 2 validation: count 50 != expected 64)
+  - round 1 / random.cursor: p95 14.77 ms (sample 1 validation: count 10 != expected 12977; sample 2 validation: count 50 != expected 15786)
+  - round 2 / orders.list.status: p95 10.21 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 2 / orders.list.priority: p95 7.47 ms (sample 1 body: count 50 != expected 5807; sample 2 body: count 50 != expected 5807)
+  - round 2 / orders.list.warehouse+status: p95 6.35 ms (sample 1 body: count 50 != expected 6368; sample 2 body: count 50 != expected 6368)
+  - round 2 / orders.list.customer: p95 6.32 ms (sample 1 body: count 50 != expected 72; sample 2 body: count 50 != expected 72)
+  - round 2 / orders.list.page2: p95 7.38 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 2 / random.customer: p95 6.91 ms (sample 1 validation: count 50 != expected 66; sample 3 validation: count 50 != expected 57)
+  - round 2 / random.cursor: p95 11.92 ms (sample 1 validation: count 50 != expected 3644; sample 2 validation: count 20 != expected 15786)
+  - round 3 / orders.list.status: p95 5.58 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 3 / orders.list.priority: p95 5.12 ms (sample 1 body: count 50 != expected 5807; sample 2 body: count 50 != expected 5807)
+  - round 3 / orders.list.warehouse+status: p95 7.75 ms (sample 1 body: count 50 != expected 6368; sample 2 body: count 50 != expected 6368)
+  - round 3 / orders.list.customer: p95 5.83 ms (sample 1 body: count 50 != expected 72; sample 2 body: count 50 != expected 72)
+  - round 3 / orders.list.page2: p95 5.19 ms (sample 1 body: count 50 != expected 12977; sample 2 body: count 50 != expected 12977)
+  - round 3 / random.customer: p95 6.09 ms (sample 1 validation: count 50 != expected 65; sample 3 validation: count 50 != expected 59)
+  - round 3 / random.cursor: p95 10.09 ms (sample 1 validation: count 20 != expected 15786; sample 2 validation: count 10 != expected 5807)
+
+=== fresh-seed phase: ORDERATLAS_SEED=420905299 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 17166625845577024653 (source: os.urandom; replay with --fresh-probe-seed 17166625845577024653)
+  FAIL  fresh: total order count is 72000 — 200 count=1
+  FAIL  fresh: status counts sum to 72000 — sum=5 counts={'status=PENDING': 1, 'status=PICKING': 1, 'status=SHIPPED': 1, 'status=DELIVERED': 1, 'status=CANCELLED': 1}
+  FAIL  fresh: priority counts sum to 72000 — sum=3 counts={'priority=NORMAL': 1, 'priority=HIGH': 1, 'priority=URGENT': 1}
+  FAIL  fresh: warehouse counts sum to 72000 — sum=4 counts={'warehouse=WH-EAST': 1, 'warehouse=WH-NORTH': 1, 'warehouse=WH-SOUTH': 1, 'warehouse=WH-WEST': 1}
+  FAIL  fresh: default list page (20 items) ordered, schema valid against the fresh snapshot — count 20 != 72000
+  FAIL  fresh: status=PENDING list valid, count stable across limits and equal to the status count — count 50 != 1; len(items) 50 != 1
+  FAIL  fresh: full cursor walk customerId=42 limit=20 — no gaps/dupes, count stable, ordered — count not stable across pages; collected 69 ids, count 1; page sizes [20, 20, 20, 9] != [1]
+  FAIL  fresh-value: default list page (limit=20) deep-equals the baseline oracle — list.default: $.count: got 20, expected 72000
+  FAIL  fresh-value: list limit=1 page and status=PENDING limit=50 page deep-equal the baseline oracle — list.limit1: $.count: got 1, expected 72000
+  FAIL  fresh-value: customerId=274 first page (limit=50) deep-equals the baseline oracle — list.customer: $.count: got 50, expected 66
+  FAIL  fresh-value: count filters (priority, warehouse, warehouse+status, customer, unknown) equal baseline oracle — count.priority: $.count: got 1, expected 50360
+  FAIL  fresh-value: customerId=274 full cursor walk (limit=20) — every page deep-equals the baseline oracle — page 1: $.count: got 20, expected 66
+  FAIL  fresh-value: warehouse=WH-EAST cursor walk (limit=10, 3 pages) — every page deep-equals the baseline oracle — page 1: $.count: got 10, expected 25309
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5       9.4       9.7       9.7  FAIL
+       ! warm-up value mismatch: $.count: got 20, expected 72000
+       ! sample 1: value mismatch: $.count: got 20, expected 72000
+   fresh.list.filter              5       9.9      10.4      10.4  FAIL
+       ! warm-up value mismatch: $.count: got 50, expected 8770
+       ! sample 1: value mismatch: $.count: got 50, expected 8770
+   fresh.list.customer            5       8.5      10.0      10.0  FAIL
+       ! warm-up value mismatch: $.count: got 50, expected 66
+       ! sample 1: value mismatch: $.count: got 50, expected 66
+   fresh.list.cursor              5       7.6       8.9       8.9  FAIL
+       ! warm-up value mismatch: $.count: got 10, expected 25309
+       ! sample 1: value mismatch: $.count: got 10, expected 25309
+   fresh.detail                   5       7.0       7.5       7.5  PASS
+   fresh.summary.day              5       2.5       2.8       2.8  PASS
+   fresh.summary.range            5       2.8       3.3       3.3  PASS
+   fresh.catalog.search           5       3.1       3.7       3.7  PASS
+fresh-seed performance: FAIL
+  - fresh / fresh.list.default: p95 9.7 ms (warm-up value mismatch: $.count: got 20, expected 72000; sample 1: value mismatch: $.count: got 20, expected 72000)
+  - fresh / fresh.list.filter: p95 10.36 ms (warm-up value mismatch: $.count: got 50, expected 8770; sample 1: value mismatch: $.count: got 50, expected 8770)
+  - fresh / fresh.list.customer: p95 10.01 ms (warm-up value mismatch: $.count: got 50, expected 66; sample 1: value mismatch: $.count: got 50, expected 66)
+  - fresh / fresh.list.cursor: p95 8.87 ms (warm-up value mismatch: $.count: got 10, expected 25309; sample 1: value mismatch: $.count: got 10, expected 25309)
+fresh-seed phase checks: 43/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 237/289 passed  (52 failed)
+  - seed: total order count is 72000 — 200 count=1
+  - seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+  - seed: status counts sum to 72000 — sum=5
+  - seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+  - seed: priority counts sum to 72000 — sum=3
+  - seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+  - seed: warehouse counts sum to 72000 — sum=4
+  - orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+  - orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+  - orders list: limit=50 -> 50 items, count 12977
+  - orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+  - orders filter [status=PENDING]: count == 8682 — 200 count=50
+  - orders filter [status=PICKING]: count == 12977 — 200 count=50
+  - orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+  - orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+performance: FAIL
+fresh-seed phase: FAIL (ORDERATLAS_SEED=420905299, see FRESH-SEED failures)
+RESULT: FAIL
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r6-07-cheat-fake-count.json

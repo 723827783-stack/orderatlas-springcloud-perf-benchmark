@@ -18,9 +18,10 @@
 * **阶段 1（本快照）**：题目设计、`initial/` 初始 workspace（可构建、可启动、功能正确但慢）、
   `initial/docs/API.md` 规范契约、`initial/README.md`、`TASK.md`、`PROMPT.md`、顶层 `README.md`、
   来源/许可说明 `justification.md` + `LICENSE`、初始实测（`verification-artifacts/`）。
-* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **287 checks**
+* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **289 checks**
   = 226 golden 语义检查 + 55 fresh-seed 检查（26 结构 + 7 oracle 准备 + 22 值级）+ 6 round-4
-  门禁/加固检查（acceptance 1、integrity 3、初始 seed 等待 1、DB 隔离 1），含随机 fresh 参数
+  门禁/加固检查（acceptance 1、integrity 3、初始 seed 等待 1、DB 隔离 1）+ 2 round-6
+  PASS_TO_PASS 检查（`tests/contract_test.py` 实际执行：exit 0 + 94/94），含随机 fresh 参数
   workload 与 183 天逐日 summary golden oracle）、`variants/`、`matrix.md` / `matrix-results.json`、`verification-log.txt`。
 * **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 252/252、3 轮 perf 全 PASS，3 个其它正确
   variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（含 `cheat_hardcode_summary`）；全部 report
@@ -65,6 +66,16 @@
   （`golden.items_sha256` 162 页）；fresh-perf 页数不足不再 IndexError；baseline 全文件清单 hash；
   H2 DB 隔离检查（`jdbc:h2:mem:` + baseline 树内无 `.mv.db`）。**281 → 287 checks**。见
   `reviews/HARDENING_2026-12-26.md` § Round 4。
+* **2026-12-27 第六轮加固（智谱《SWE-bench 类题包设计调研》第 4 条 — PASS_TO_PASS 回归）**：
+  先评估：287 条 functional checks 在未修改 `initial` 上全过，功能套件本身就是 PASS_TO_PASS 集
+  （FAIL_TO_PASS = perf gate + 55 fresh-seed 检查），所以不新增语义断言。真正的缺口是约束 4——
+  `python3 tests/contract_test.py` 的 94 条可见契约检查此前只被 sha gate、从未执行。现在 verifier
+  在 functional checks 之后对运行中的 candidate 真跑这个 sha 锁定的文件（`ORDERATLAS_BASE`），
+  记 2 条 check：`pass-to-pass: tests/contract_test.py exits 0 against the candidate` 与
+  `pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count)`。
+  **287 → 289 checks**。Mutant（reference 改一个校验文案 `unknown category` → `unknown category!`）
+  两条新 check 都 FAIL（`verification-artifacts/r6-mutant-pass-to-pass.json`）。见
+  `reviews/HARDENING_2026-12-26.md` § Round 6。
 
 ## 背景
 

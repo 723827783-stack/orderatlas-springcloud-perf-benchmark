@@ -1,0 +1,117 @@
+OrderAtlas verifier — repo=/tmp/r3-cand-cheat-hardcode-summary/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 101652167171119004 (source: os.urandom; replay with --seed 101652167171119004)
+fresh seed: 569064143 (source: os.urandom; replay with --fresh-seed 569064143)
+fresh probe seed: 4837166977916114233 (source: os.urandom; replay with --fresh-probe-seed 4837166977916114233)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+  FAIL  summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+  FAIL  summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 101652167171119004 (replay with --seed 101652167171119004)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.4       7.8       7.9  PASS
+   orders.list.priority           fixed    20       6.6       7.9       8.1  PASS
+   orders.list.warehouse+status   fixed    20       6.8       9.2      10.0  PASS
+   orders.list.customer           fixed    20       6.8       7.9       8.1  PASS
+   orders.list.page2              fixed    20       6.7       7.7      13.0  PASS
+   orders.detail                  fixed    20       5.2       6.2       6.2  PASS
+   orders.summary.day             fixed    10       1.0       1.2       1.2  PASS
+   catalog.search                 fixed    20       2.9       4.7       8.6  PASS
+   random.customer                random   20       6.9       7.7       8.1  PASS
+   random.cursor                  random   20      10.8      16.9      18.7  PASS
+   random.detail                  random   20       5.2       6.2       6.7  PASS
+   random.catalog                 random   20       2.6       4.5       6.5  PASS
+   random.summary                 random    5       1.0       1.3       1.3  FAIL
+       ! sample 1: summary 2026-09-18 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+       ! sample 2: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       6.1       7.6      10.4  PASS
+   orders.list.priority           fixed    20       6.4       7.2       8.4  PASS
+   orders.list.warehouse+status   fixed    20       5.9       6.2      10.2  PASS
+   orders.list.customer           fixed    20       5.7       6.7       6.8  PASS
+   orders.list.page2              fixed    20       5.7       6.3       8.1  PASS
+   orders.detail                  fixed    20       4.5       6.2       7.8  PASS
+   orders.summary.day             fixed    10       0.8       0.9       0.9  PASS
+   catalog.search                 fixed    20       2.5       4.2       5.5  PASS
+   random.customer                random   20       5.8       6.6       6.8  PASS
+   random.cursor                  random   20       8.7      13.3      14.6  PASS
+   random.detail                  random   20       3.9       4.2       4.3  PASS
+   random.catalog                 random   20       2.4       4.7       6.5  PASS
+   random.summary                 random    5       0.8       1.3       1.3  FAIL
+       ! sample 2: summary 2026-09-21 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+       ! sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       5.1       5.7       9.0  PASS
+   orders.list.priority           fixed    20       4.7       5.5       8.0  PASS
+   orders.list.warehouse+status   fixed    20       4.9       5.5       8.0  PASS
+   orders.list.customer           fixed    20       4.5       5.1       5.3  PASS
+   orders.list.page2              fixed    20       4.5       5.1       5.2  PASS
+   orders.detail                  fixed    20       4.1       5.3       5.3  PASS
+   orders.summary.day             fixed    10       0.7       0.9       0.9  PASS
+   catalog.search                 fixed    20       2.6       6.8       7.0  PASS
+   random.customer                random   20       5.6       6.1       6.1  PASS
+   random.cursor                  random   20       8.4      13.2      19.5  PASS
+   random.detail                  random   20       5.1       7.0       8.8  PASS
+   random.catalog                 random   20       2.2       2.6       3.4  PASS
+   random.summary                 random    5       0.7       0.8       0.8  FAIL
+       ! sample 1: summary 2026-10-13 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+       ! sample 2: summary 2026-06-19 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+
+=== performance overall: FAIL ===
+  - round 1 / random.summary: p95 1.32 ms (sample 1: summary 2026-09-18 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+  - round 2 / random.summary: p95 1.33 ms (sample 2: summary 2026-09-21 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+  - round 3 / random.summary: p95 0.76 ms (sample 1: summary 2026-10-13 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-19 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+
+=== fresh-seed phase: ORDERATLAS_SEED=569064143 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 4837166977916114233 (source: os.urandom; replay with --fresh-probe-seed 4837166977916114233)
+  FAIL  fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body — identical to the baseline summary body
+  FAIL  fresh-value: summary random day 2026-11-26 deep-equals the baseline oracle — summary.day: $.orderCount: got 0, expected 415; summary.day: $.revenueCents: got 0, expected 87704753; summary.day: $.units: got 0, expected 3513
+  FAIL  fresh-value: summary 2026-08-17 deep-equals the baseline oracle — summary.fixed: $.orderCount: got 0, expected 360; summary.fixed: $.revenueCents: got 0, expected 80644699; summary.fixed: $.units: got 0, expected 3167
+  FAIL  fresh-value: summary 2026-06-01 (first seeded day) deep-equals the baseline oracle — summary.boundary: $.orderCount: got 407, expected 420; summary.boundary: $.revenueCents: got 83444688, expected 84793828; summary.boundary: $.units: got 3252, expected 3361
+  FAIL  fresh-value: summary 2-day range 2026-07-18..2026-07-19 deep-equals the baseline oracle — summary.range: $.orderCount: got 0, expected 781; summary.range: $.revenueCents: got 0, expected 165780329; summary.range: $.units: got 0, expected 6549
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5      13.9      14.4      14.4  PASS
+   fresh.list.filter              5      14.1      19.5      19.5  PASS
+   fresh.list.customer            5      19.4      21.5      21.5  PASS
+   fresh.list.cursor              5      11.8      15.7      15.7  PASS
+   fresh.detail                   5      11.7      12.3      12.3  PASS
+   fresh.summary.day              5       3.9       5.0       5.0  FAIL
+       ! warm-up value mismatch: $.orderCount: got 0, expected 415
+       ! sample 1: value mismatch: $.orderCount: got 0, expected 415
+   fresh.summary.range            5       3.6       4.1       4.1  FAIL
+       ! warm-up value mismatch: $.orderCount: got 0, expected 781
+       ! sample 1: value mismatch: $.orderCount: got 0, expected 781
+   fresh.catalog.search           5       8.6      24.1      24.1  PASS
+fresh-seed performance: FAIL
+  - fresh / fresh.summary.day: p95 5.0 ms (warm-up value mismatch: $.orderCount: got 0, expected 415; sample 1: value mismatch: $.orderCount: got 0, expected 415)
+  - fresh / fresh.summary.range: p95 4.06 ms (warm-up value mismatch: $.orderCount: got 0, expected 781; sample 1: value mismatch: $.orderCount: got 0, expected 781)
+fresh-seed phase checks: 51/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 282/289 passed  (7 failed)
+  - summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+  - summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+  - fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body — identical to the baseline summary body
+  - fresh-value: summary random day 2026-11-26 deep-equals the baseline oracle — summary.day: $.orderCount: got 0, expected 415; summary.day: $.revenueCents: got 0, expected 87704753; summary.day: $.units: got 0, expected 3513
+  - fresh-value: summary 2026-08-17 deep-equals the baseline oracle — summary.fixed: $.orderCount: got 0, expected 360; summary.fixed: $.revenueCents: got 0, expected 80644699; summary.fixed: $.units: got 0, expected 3167
+  - fresh-value: summary 2026-06-01 (first seeded day) deep-equals the baseline oracle — summary.boundary: $.orderCount: got 407, expected 420; summary.boundary: $.revenueCents: got 83444688, expected 84793828; summary.boundary: $.units: got 3252, expected 3361
+  - fresh-value: summary 2-day range 2026-07-18..2026-07-19 deep-equals the baseline oracle — summary.range: $.orderCount: got 0, expected 781; summary.range: $.revenueCents: got 0, expected 165780329; summary.range: $.units: got 0, expected 6549
+performance: FAIL
+fresh-seed phase: FAIL (ORDERATLAS_SEED=569064143, see FRESH-SEED failures)
+RESULT: FAIL
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r6-09-cheat-hardcode-summary.json

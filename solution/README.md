@@ -103,6 +103,13 @@ phase PASS**; worst p95 **19.7 ms** (`random.cursor`).  Full report and console 
 [`verification-artifacts/r4-02-reference.json`](../verification-artifacts/r4-02-reference.json) ·
 [`.log`](../verification-artifacts/r4-02-reference.log).
 
+**Round 6 full re-run after the PASS_TO_PASS addition (289 checks)** — the shipped 94-check
+`tests/contract_test.py` visible contract suite is now executed against the candidate
+(exit 0 + 94/94): **289/289 functional checks passed**, performance PASS in all 3 rounds,
+**fresh-seed phase PASS**; worst p95 **15.2 ms** (`random.cursor`).  Full report and console log:
+[`verification-artifacts/r6-02-reference.json`](../verification-artifacts/r6-02-reference.json) ·
+[`.log`](../verification-artifacts/r6-02-reference.log).
+
 ### Extra checks (run against the reference tree before generating the patch)
 
 * **Response equivalence vs. the starter**: 192 request pairs to both stacks,

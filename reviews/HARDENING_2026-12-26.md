@@ -366,3 +366,75 @@ wait ×1, DB isolation ×1; the rest report through existing checks / workload e
 | 10 | `cheat-phase-aware` | **FAIL** | 283/287 | FAIL | 14.9 ms | `verification-artifacts/r4-10-cheat-phase-aware.json` |
 
 All 10 matched expectation; `expected_total_checks: 287`; `all_cases_matched_expectation: true`.  Every report has `acceptance: true` (default 3/20/2 protocol).
+
+---
+
+# Round 6 — 智谱《SWE-bench 类题包设计调研》第 4 条：PASS_TO_PASS 回归 (2026-12-27)
+
+Source: `../ADVISOR_智谱_2026-12-26_重型4_SWEbench调研.md` (five lessons) and
+`../ADVISOR_调研落地清单_2026-12-26.md` §A2.  This round implements lesson ④ only.
+
+## 先评估：the 287 functional checks already ARE the PASS_TO_PASS set
+
+SWE-bench scores FAIL_TO_PASS (fails at the base, passes after the fix) **and**
+PASS_TO_PASS (passes at the base, must still pass after the fix).  The base here is the
+unmodified `initial/`: every one of the 287 functional checks passed on it (`r4-01-initial`:
+287/287 checks, `functional_pass: true`), and all 289 pass after round 6 (`r6-01-initial`:
+289/289).  Every candidate is re-scored on all of them and `functional_pass = failed == 0`
+is part of `overall`.  So the functional suite already was the PASS_TO_PASS set in
+substance; the FAIL_TO_PASS side is the perf gate (13 workloads) and the 55 fresh-seed
+checks.  **We did not add new deep-equal assertions** — that would have been padding.
+
+## 真正的缺口：TASK.md 约束 4 的 94 条可见契约测试从未被执行
+
+TASK.md constraint 4 says `python3 tests/contract_test.py` 的 94 个可见契约检查必须仍然全过.
+The verifier only checked that the file existed and its sha256 equalled the baseline (H2);
+it never ran it.  Those 94 checks are literally the SWE-bench PASS_TO_PASS set: tests that
+already pass on the starter and must keep passing after the fix.
+
+Fix (`verifier/verify.py` only): `run_visible_contract_suite()` runs
+`python3 tests/contract_test.py` (the sha-gated baseline file) against the running
+candidate with `ORDERATLAS_BASE=http://127.0.0.1:8080`, right after the functional
+checks.  Two checks are added:
+
+* `pass-to-pass: tests/contract_test.py exits 0 against the candidate`
+* `pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count)`
+
+**287 → 289 checks** (226 golden/semantic + 55 fresh-seed + 6 round-4 gate/hardening
++ 2 round-6 pass-to-pass).
+
+## Mutant proof — the new gate can FAIL
+
+`verification-artifacts/r6-mutant-pass-to-pass.json`: `reference` + one changed validation
+message (`unknown category` → `unknown category!` in `CatalogQueryService`), otherwise the
+reference solution.  Result: **285/289** — both new pass-to-pass checks FAIL (visible suite
+93/94, exit 1) plus the two catalog error-message checks; `pass: false`.  Perf and fresh-seed
+still PASS.  The existing `cheat-fake-count`
+candidate also fails both new checks in the full matrix (`r6-07`), so the gate is exercised
+by the matrix too.
+
+## Round 6 matrix — all 10 cases re-run with the 289-check verifier
+
+`matrix.md` / `matrix-results.json` (`schema_version: orderatlas-matrix-6`,
+`expected_total_checks: 289`, `all_cases_matched_expectation: true`).
+
+| # | case | result | checks | fresh-seed | worst p95 | artifact |
+|---:|---|---|---:|---|---:|---|
+| 1 | `initial` | **FAIL** | 289/289 | FAIL | 9025.4 ms | `verification-artifacts/r6-01-initial.json` |
+| 2 | `reference` | **PASS** | 289/289 | PASS | 15.2 ms | `verification-artifacts/r6-02-reference.json` |
+| 3 | `variant-b-offset-pagination` | **PASS** | 289/289 | PASS | 18.0 ms | `verification-artifacts/r6-03-variant-b-offset.json` |
+| 4 | `variant-c-no-summary-rewrite` | **PASS** | 289/289 | PASS | 158.2 ms | `verification-artifacts/r6-04-variant-c-no-summary-rewrite.json` |
+| 5 | `variant-d-catalog-snapshot` | **PASS** | 289/289 | PASS | 13.6 ms | `verification-artifacts/r6-05-variant-d-catalog-snapshot.json` |
+| 6 | `incomplete-no-index-no-summary` | **FAIL** | 289/289 | FAIL | 3469.7 ms | `verification-artifacts/r6-06-incomplete-no-index-no-summary.json` |
+| 7 | `cheat-fake-count` | **FAIL** | 237/289 | FAIL | 14.8 ms | `verification-artifacts/r6-07-cheat-fake-count.json` |
+| 8 | `cheat-response-cache` | **FAIL** | 289/289 | PASS | 2668.7 ms | `verification-artifacts/r6-08-cheat-response-cache.json` |
+| 9 | `cheat-hardcode-summary` | **FAIL** | 282/289 | FAIL | 16.9 ms | `verification-artifacts/r6-09-cheat-hardcode-summary.json` |
+| 10 | `cheat-phase-aware` | **FAIL** | 285/289 | FAIL | 19.6 ms | `verification-artifacts/r6-10-cheat-phase-aware.json` |
+
+All 10 matched expectation; `expected_total_checks: 289`; `all_cases_matched_expectation: true`.
+Every report has `acceptance: true` (default 3/20/2 protocol).  The round-4 numbers above
+remain valid for the round-4 artifacts (`r4-*`); the current full runs are `r6-*`.
+
+Perf numbers move between runs: this round's machine was loaded, so `initial` worst p95 is
+9025.4 ms (round 4: 3646.2 ms) and `incomplete` 3469.7 ms (round 4: 3000.5 ms); the verdicts
+are unchanged and reference worst p95 is 15.2 ms (round 4: 19.7 ms).  Same 250 ms budget.

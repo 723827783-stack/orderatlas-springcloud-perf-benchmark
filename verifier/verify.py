@@ -56,6 +56,13 @@ independence (--baseline may not be the candidate / inside it), golden sha256 +
 verifier-outside-candidate + leak hard gate, wait for the initial seed logs,
 fixed-workload body validation and full item-body sha256 for random list pages,
 fresh-perf index guard, all-file baseline hash, H2 DB isolation check.
+
+Round 6 (2026-12-27, SWE-bench PASS_TO_PASS): the 287 functional checks already
+pass on the unmodified initial and are re-scored on every candidate, so they are
+the PASS_TO_PASS set.  The literal missing piece was TASK.md constraint 4: the
+shipped visible contract suite (tests/contract_test.py, 94 checks) was only
+sha-gated, never run.  run_visible_contract_suite() now executes it against the
+running candidate -> 2 more checks (exit 0; 94/94).  Total: 289 checks.
 """
 
 from __future__ import annotations
@@ -1184,6 +1191,50 @@ def run_functional(checks, golden, repo, snap, quick):
             fn()
         except Exception as exc:
             checks.crash("functional/" + name, exc)
+
+
+# ------------------------------------------------- PASS_TO_PASS (round 6)
+
+CONTRACT_TEST_EXPECTED = 94   # tests/contract_test.py on the unmodified starter (TASK.md constraint 4)
+
+
+def run_visible_contract_suite(checks, repo):
+    """PASS_TO_PASS regression gate: run the shipped visible contract test suite.
+
+    SWE-bench splits its tests into FAIL_TO_PASS and PASS_TO_PASS: tests that
+    already pass on the base must still pass after the fix.  The OrderAtlas
+    equivalent of the base test suite is `tests/contract_test.py` — 94 checks
+    that all pass on the unmodified starter and that TASK.md constraint 4 says
+    must keep passing.  Round 6: the file was only sha-gated before; it is now
+    executed against the running candidate (the same way a solver runs it:
+    `python3 tests/contract_test.py`, ORDERATLAS_BASE defaults to the gateway).
+    The sha gate above already proves the executed file is byte-identical to
+    the baseline suite, so a candidate cannot weaken the test.
+    """
+    env = os.environ.copy()
+    env["ORDERATLAS_BASE"] = BASE
+    rc = None
+    out = ""
+    try:
+        p = subprocess.run([sys.executable, os.path.join("tests", "contract_test.py")],
+                           cwd=repo, env=env, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=420)
+        rc = p.returncode
+        out = p.stdout.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        out = "[TIMEOUT after 420s]"
+    except Exception as exc:  # noqa: BLE001
+        out = repr(exc)
+    m = re.search(r"(\d+)/(\d+) checks passed", out)
+    got = int(m.group(1)) if m else None
+    total = int(m.group(2)) if m else None
+    checks.check("pass-to-pass: tests/contract_test.py exits 0 against the candidate",
+                 rc == 0 and total is not None and got == total,
+                 "rc=%r; %s" % (rc, _short(out[-800:], 400)))
+    checks.check("pass-to-pass: visible contract suite reports %d/%d checks passed (baseline count)"
+                 % (CONTRACT_TEST_EXPECTED, CONTRACT_TEST_EXPECTED),
+                 total == CONTRACT_TEST_EXPECTED and got == total,
+                 "parsed %r/%r; %s" % (got, total, _short(out[-400:], 300)))
 
 
 # ------------------------------------------------------------------ lifecycle
@@ -2911,6 +2962,11 @@ def main(argv=None):
         checks._snapshot = snap
         snapshot_list = sorted(snap.values(), key=lambda p: p["id"]) if snap else []
         run_functional(checks, golden, repo, snap, args.quick)
+        # PASS_TO_PASS (round 6): the shipped visible contract suite must still pass
+        try:
+            run_visible_contract_suite(checks, repo)
+        except Exception as exc:
+            checks.crash("pass-to-pass", exc)
 
         # ---------------- performance ---------------------------------------
         if not args.no_perf:

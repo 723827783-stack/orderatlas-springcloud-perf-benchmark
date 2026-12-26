@@ -1,0 +1,88 @@
+OrderAtlas verifier — repo=/tmp/r3-cand-variant-d-catalog-snapshot/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 6164301384181928570 (source: os.urandom; replay with --seed 6164301384181928570)
+fresh seed: 1326076320 (source: os.urandom; replay with --fresh-seed 1326076320)
+fresh probe seed: 10509389339792414806 (source: os.urandom; replay with --fresh-probe-seed 10509389339792414806)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 6164301384181928570 (replay with --seed 6164301384181928570)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       4.0       6.1       7.4  PASS
+   orders.list.priority           fixed    20       3.4       4.9       5.0  PASS
+   orders.list.warehouse+status   fixed    20       3.4       5.1       5.9  PASS
+   orders.list.customer           fixed    20       3.2       3.6       3.8  PASS
+   orders.list.page2              fixed    20       3.6       4.9      10.0  PASS
+   orders.detail                  fixed    20       2.5       3.3       3.9  PASS
+   orders.summary.day             fixed    10       1.9       2.2       2.2  PASS
+   catalog.search                 fixed    20       3.8       5.2       6.3  PASS
+   random.customer                random   20       3.3       4.4       4.8  PASS
+   random.cursor                  random   20       6.2      12.5      12.6  PASS
+   random.detail                  random   20       1.9       2.4       2.6  PASS
+   random.catalog                 random   20       3.3       6.1       6.5  PASS
+   random.summary                 random    5       3.1       3.9       3.9  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       2.5       4.5       7.7  PASS
+   orders.list.priority           fixed    20       3.1       4.9       5.6  PASS
+   orders.list.warehouse+status   fixed    20       2.8       3.4       3.9  PASS
+   orders.list.customer           fixed    20       2.2       3.1       3.2  PASS
+   orders.list.page2              fixed    20       2.4       3.2       6.8  PASS
+   orders.detail                  fixed    20       1.5       2.3       2.8  PASS
+   orders.summary.day             fixed    10       1.6       3.4       3.4  PASS
+   catalog.search                 fixed    20       3.3       3.8       5.0  PASS
+   random.customer                random   20       2.3       2.9       3.0  PASS
+   random.cursor                  random   20       6.3      13.6      14.6  PASS
+   random.detail                  random   20       1.3       1.4       1.6  PASS
+   random.catalog                 random   20       2.9       4.2       6.2  PASS
+   random.summary                 random    5       3.4       3.4       3.4  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       1.7       2.2       6.0  PASS
+   orders.list.priority           fixed    20       1.4       1.9       4.3  PASS
+   orders.list.warehouse+status   fixed    20       1.2       1.7       4.5  PASS
+   orders.list.customer           fixed    20       1.3       1.6       1.7  PASS
+   orders.list.page2              fixed    20       1.4       1.8       5.3  PASS
+   orders.detail                  fixed    20       1.2       1.6       1.7  PASS
+   orders.summary.day             fixed    10       0.9       2.7       2.7  PASS
+   catalog.search                 fixed    20       2.8       3.1       3.5  PASS
+   random.customer                random   20       2.2       2.7       2.7  PASS
+   random.cursor                  random   20       5.0       8.1      11.5  PASS
+   random.detail                  random   20       1.1       1.3       1.7  PASS
+   random.catalog                 random   20       2.6       4.3       4.4  PASS
+   random.summary                 random    5       3.1       3.4       3.4  PASS
+
+=== performance overall: PASS ===
+
+=== fresh-seed phase: ORDERATLAS_SEED=1326076320 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 10509389339792414806 (source: os.urandom; replay with --fresh-probe-seed 10509389339792414806)
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5       6.5      13.2      13.2  PASS
+   fresh.list.filter              5       7.5      12.8      12.8  PASS
+   fresh.list.customer            5       6.0       6.3       6.3  PASS
+   fresh.list.cursor              5       4.9      11.1      11.1  PASS
+   fresh.detail                   5       4.8       5.3       5.3  PASS
+   fresh.summary.day              5       4.0       6.0       6.0  PASS
+   fresh.summary.range            5       4.2       7.3       7.3  PASS
+   fresh.catalog.search           5       5.8       6.1       6.1  PASS
+fresh-seed performance: PASS
+fresh-seed phase checks: 56/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 289/289 passed
+performance: PASS
+fresh-seed phase: PASS (ORDERATLAS_SEED=1326076320)
+RESULT: PASS
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r6-05-variant-d-catalog-snapshot.json

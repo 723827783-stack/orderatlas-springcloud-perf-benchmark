@@ -1,0 +1,120 @@
+OrderAtlas verifier — repo=/tmp/r6-cand-mutant-contract/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 16406278540280285690 (source: os.urandom; replay with --seed 16406278540280285690)
+fresh seed: 27083579 (source: os.urandom; replay with --fresh-seed 27083579)
+fresh probe seed: 17342144009772010108 (source: os.urandom; replay with --fresh-probe-seed 17342144009772010108)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+  FAIL  catalog unknown/case-sensitive category 'nope' -> 400 unknown category — 400 {"error":"unknown category!"}
+  FAIL  catalog unknown/case-sensitive category 'Electronics' -> 400 unknown category — 400 {"error":"unknown category!"}
+  FAIL  pass-to-pass: tests/contract_test.py exits 0 against the candidate — rc=1; OrderAtlas contract tests against http://127.0.0.1:8080
+FAIL: catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+93/94 checks passed
+FAILED checks:
+  - catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+  FAIL  pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count) — parsed 93/94; OrderAtlas contract tests against http://127.0.0.1:8080
+FAIL: catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+93/94 checks passed
+FAILED checks:
+  - catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 16406278540280285690 (replay with --seed 16406278540280285690)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.6       8.8      11.1  PASS
+   orders.list.priority           fixed    20       6.4       8.4       8.8  PASS
+   orders.list.warehouse+status   fixed    20       6.7       8.7      10.0  PASS
+   orders.list.customer           fixed    20       6.9       7.6       7.6  PASS
+   orders.list.page2              fixed    20       7.1       8.9      12.2  PASS
+   orders.detail                  fixed    20       6.3       7.1       7.7  PASS
+   orders.summary.day             fixed    10       1.6       2.6       2.6  PASS
+   catalog.search                 fixed    20       3.0       4.6       6.2  PASS
+   random.customer                random   20       7.1       7.9       8.1  PASS
+   random.cursor                  random   20      10.4      16.0      16.2  PASS
+   random.detail                  random   20       5.0       6.2       6.3  PASS
+   random.catalog                 random   20       2.7       5.2       5.3  PASS
+   random.summary                 random    5       2.9       3.3       3.3  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       6.1       6.8      10.9  PASS
+   orders.list.priority           fixed    20       6.4       8.2       9.7  PASS
+   orders.list.warehouse+status   fixed    20       5.6       6.2       6.2  PASS
+   orders.list.customer           fixed    20       5.9       9.2       9.7  PASS
+   orders.list.page2              fixed    20       5.6      10.8      14.9  PASS
+   orders.detail                  fixed    20       4.3       5.6       6.2  PASS
+   orders.summary.day             fixed    10       1.2       2.9       2.9  PASS
+   catalog.search                 fixed    20       2.5       5.5       6.0  PASS
+   random.customer                random   20       5.9       7.0       7.1  PASS
+   random.cursor                  random   20       9.8      11.7      15.1  PASS
+   random.detail                  random   20       4.2       4.5       4.7  PASS
+   random.catalog                 random   20       2.8       5.4       6.8  PASS
+   random.summary                 random    5       2.8       3.0       3.0  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       5.2       6.2       6.8  PASS
+   orders.list.priority           fixed    20       5.0       5.9       7.4  PASS
+   orders.list.warehouse+status   fixed    20       4.5       5.3       8.3  PASS
+   orders.list.customer           fixed    20       4.4       4.9       5.0  PASS
+   orders.list.page2              fixed    20       4.5       6.4       8.9  PASS
+   orders.detail                  fixed    20       4.0       5.0       5.0  PASS
+   orders.summary.day             fixed    10       0.8       2.6       2.6  PASS
+   catalog.search                 fixed    20       2.7       5.8       6.9  PASS
+   random.customer                random   20       5.6       6.1       6.1  PASS
+   random.cursor                  random   20       7.9      10.5      13.8  PASS
+   random.detail                  random   20       4.2       5.0       5.6  PASS
+   random.catalog                 random   20       2.3       2.8       3.5  PASS
+   random.summary                 random    5       2.6       2.8       2.8  PASS
+
+=== performance overall: PASS ===
+
+=== fresh-seed phase: ORDERATLAS_SEED=27083579 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 17342144009772010108 (source: os.urandom; replay with --fresh-probe-seed 17342144009772010108)
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5      10.1      10.5      10.5  PASS
+   fresh.list.filter              5      12.7      15.7      15.7  PASS
+   fresh.list.customer            5      10.4      11.5      11.5  PASS
+   fresh.list.cursor              5       9.7      10.0      10.0  PASS
+   fresh.detail                   5       9.1       9.7       9.7  PASS
+   fresh.summary.day              5       2.9       3.5       3.5  PASS
+   fresh.summary.range            5       3.5       6.5       6.5  PASS
+   fresh.catalog.search           5       4.9       5.1       5.1  PASS
+fresh-seed performance: PASS
+fresh-seed phase checks: 56/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 285/289 passed  (4 failed)
+  - catalog unknown/case-sensitive category 'nope' -> 400 unknown category — 400 {"error":"unknown category!"}
+  - catalog unknown/case-sensitive category 'Electronics' -> 400 unknown category — 400 {"error":"unknown category!"}
+  - pass-to-pass: tests/contract_test.py exits 0 against the candidate — rc=1; OrderAtlas contract tests against http://127.0.0.1:8080
+FAIL: catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+93/94 checks passed
+FAILED checks:
+  - catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+  - pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count) — parsed 93/94; OrderAtlas contract tests against http://127.0.0.1:8080
+FAIL: catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+93/94 checks passed
+FAILED checks:
+  - catalog: unknown category 400 — 400 {'error': 'unknown category!'}
+
+performance: PASS
+fresh-seed phase: PASS (ORDERATLAS_SEED=27083579)
+RESULT: FAIL
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r6-mutant-pass-to-pass.json

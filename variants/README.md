@@ -3,9 +3,10 @@
 Eight patches for the independent verifier's gates, on top of the unmodified starter.
 (The baseline is `initial/`, the reference is [`../solution/fix.patch`](../solution/fix.patch).)
 
-> **Round 4 (2026-12-26):** the current **287-check** verifier re-ran all 10 cases — see
-> [`../matrix.md`](../matrix.md) and the `r4-01`–`r4-10` reports.  The numbers in the table below are
-> the earlier round-2 snapshot, kept for provenance; the round-4 outcomes are identical (all matched).
+> **Round 6 (2026-12-27):** the current **289-check** verifier (round 6: +2 PASS_TO_PASS checks that execute
+> the shipped 94-check `tests/contract_test.py` suite) re-ran all 10 cases — see
+> [`../matrix.md`](../matrix.md) and the `r6-01`–`r6-10` reports.  The numbers in the table below are
+> the earlier round-2 snapshot, kept for provenance; the round-6 outcomes are identical (all matched).
 
 All patches are `diff -ruN` against a pristine `initial/` (paths `a/initial/…` → `b/initial/…`,
 same shape as `solution/fix.patch`) and were `patch -p1 --batch --forward --dry-run`-checked on a

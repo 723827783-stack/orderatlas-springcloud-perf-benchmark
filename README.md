@@ -90,11 +90,13 @@ contract (the verifier checks them).
   correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
   `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
   + initial measurements (`verification-artifacts/`).
-* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**287 checks** after the 2026-12-26
+* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**289 checks** after the 2026-12-26
   reviews: 226 golden/semantic checks + 55 fresh-seed checks = 26 structural + 7 oracle-prep +
-  22 value-level + 6 round-4 gate/hardening checks; 183-day golden summary oracle, exact
-  cursor-page ids, visible-test sha gate, recorded `--seed`, fresh-seed phase with a value
-  oracle), `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+  22 value-level + 6 round-4 gate/hardening checks + 2 round-6 pass-to-pass checks (the shipped
+  94-check `tests/contract_test.py` suite is executed against the candidate: exit 0 + 94/94);
+  183-day golden summary oracle, exact cursor-page ids, visible-test sha gate, recorded `--seed`,
+  fresh-seed phase with a value oracle), `variants/`, `matrix.md` / `matrix-results.json`,
+  `verification-log.txt`.
 * **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **252/252** + all 3
   perf rounds PASS + fresh-seed PASS, plus 3 further correct variants (PASS), 1 incomplete and
   3 cheat variants (FAIL, including `cheat_hardcode_summary` that the pre-hardening verifier
@@ -120,6 +122,12 @@ contract (the verifier checks them).
   bodies and random list item bodies are value-validated (`golden.items_sha256`, 162 pages);
   all-file baseline hash; H2 DB isolation check; fresh-perf index guard.  **281 → 287 checks.**
   See `reviews/HARDENING_2026-12-26.md` § Round 4.
+* **Round 6 hardening (SWE-bench 调研第 4 条 — PASS_TO_PASS 回归)** — 先核实：287 条 functional
+  checks 在未修改的 `initial` 上全过（`r4-01`），所以功能套件本身就是 PASS_TO_PASS 集
+  （FAIL_TO_PASS = perf gate + fresh-seed）。真正的缺口是 TASK.md 约束 4 的 94 条可见契约测试
+  只做了 sha gate、从未执行——现在 verifier 会跑 `python3 tests/contract_test.py`（sha 已锁定的
+  原文件）→ 2 条 check（exit 0 + 94/94）。**287 → 289 checks.** Mutant：`reference` + 改一个
+  校验文案 → 两条新 check 都 FAIL。见 `reviews/HARDENING_2026-12-26.md` § Round 6。
 * **Round 2 hardening (智谱复审)** — closes the "finite parameter space precomputed" hole:
   after the golden run the verifier restarts the candidate with a fresh random
   `ORDERATLAS_SEED` (≠ 20261226), waits for the seed log, then runs 26 structural / consistency

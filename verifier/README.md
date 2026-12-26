@@ -39,8 +39,9 @@ older than any source file it is built first, then started with the fresh seed.
   **Not an acceptance result: acceptance=false, exit 2.**
 * debug-only: `--use-running` (skip build/start/stop; gateway assumed up), `--no-perf`,
   `--rounds/--samples/--warmup` (non-default values), `--base` — all non-acceptance (exit 2).
-* no candidate code is imported.  `tests/contract_test.py` is **not executed**; the verifier only
-  gates its existence and baseline sha256 (2 checks).
+* no candidate code is imported.  `tests/contract_test.py` is sha-gated (exists + baseline sha256,
+  2 checks) and, since round 6, **is executed** as the PASS_TO_PASS gate: `python3
+  tests/contract_test.py` against the running candidate → `exit 0` + `94/94 checks passed` (2 checks).
 * the random workload plan uses a fresh 64-bit seed by default; that seed is written to the report
   (`random_seed`, `random_seed_source`) and printed.  Pass `--seed N` to replay the identical
   `random.*` parameter plan for a run with the same `--rounds/--samples` and golden.
@@ -53,12 +54,13 @@ older than any source file it is built first, then started with the fresh seed.
   inside the candidate tree, or when `golden.json` does not match the sha256 constant embedded in
   `verify.py` — see "Grading isolation" below.
 
-## Correctness checks (287 checks on the initial starter, all pass)
+## Correctness checks (289 checks on the initial starter, all pass)
 
 The 226 golden/semantic checks below, the 55 fresh-seed checks (26 structural +
 7 oracle-preparation + 22 value-level) and 6 round-4 gate/hardening checks (acceptance
 protocol ×1, golden sha256 / verifier-outside / leak hard gate ×3, initial seed-log wait ×1,
-H2 DB isolation ×1).
+H2 DB isolation ×1) and 2 round-6 **PASS_TO_PASS** checks (`tests/contract_test.py`
+executed against the candidate: exit 0 + 94/94).
 
 * **lifecycle / http**: scripts present, ports free, build + start succeed, gateway and both
   backends report `UP`, JSON content-type, `{"error": ...}` error bodies.
@@ -275,3 +277,16 @@ p95 per round (ms) — budget 250 (main seed-20261226 phase):
 Fresh-seed phase on `initial/`: `fresh_seed` 1361228443; `fresh_probe_seed` 8177656516508154317; 55/55 fresh checks pass
 (the unmodified starter is the oracle itself); the randomised fresh perf probe fails, as expected.
 Full per-check details and all sample data: `initial-report.json`; console: `initial-run.txt`.
+
+## Round 6 — SWE-bench 调研第 4 条: PASS_TO_PASS (289 checks)
+
+The 287 functional checks already all pass on the unmodified `initial` and every candidate is
+re-scored on all of them, so the functional suite already was the PASS_TO_PASS set in substance.
+The literal gap was TASK.md constraint 4: the shipped visible contract suite (94 checks) was only
+sha-gated, never run.  `run_visible_contract_suite()` now runs `python3 tests/contract_test.py`
+(the sha-gated baseline file) against the running candidate, right after the functional checks →
+2 checks: `pass-to-pass: tests/contract_test.py exits 0 against the candidate` and
+`pass-to-pass: visible contract suite reports 94/94 checks passed (baseline count)`.
+**287 → 289 checks.**  Mutant proof: `reference` + one changed validation message
+(`unknown category` → `unknown category!`) fails both new checks (93/94, exit 1) —
+`verification-artifacts/r6-mutant-pass-to-pass.json`.
