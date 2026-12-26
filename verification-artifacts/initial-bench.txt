@@ -1,0 +1,55 @@
+
+=== round 1/3 (samples=20, warm-up=2, budget p95 <= 250 ms) ===
+workload                         n    p50 ms    p95 ms    max ms  result
+orders.list.status              20     681.6     927.7    1025.7  FAIL
+orders.list.priority            20     556.5     601.0     638.8  FAIL
+orders.list.warehouse+status    20     560.1     593.6     608.6  FAIL
+orders.list.customer            20     540.3     604.5     732.1  FAIL
+orders.list.page2               20     520.8     544.9     547.0  FAIL
+orders.detail                   20       4.7       6.0       6.1  PASS
+orders.summary.day              10    3602.7    3832.4    3832.4  FAIL
+catalog.search                  20       5.3       5.9       6.4  PASS
+
+=== round 2/3 (samples=20, warm-up=2, budget p95 <= 250 ms) ===
+workload                         n    p50 ms    p95 ms    max ms  result
+orders.list.status              20     498.6     531.6     652.3  FAIL
+orders.list.priority            20     485.2     491.7     493.4  FAIL
+orders.list.warehouse+status    20     496.3     500.8     504.5  FAIL
+orders.list.customer            20     491.8     495.1     497.9  FAIL
+orders.list.page2               20     500.4     507.8     509.4  FAIL
+orders.detail                   20       3.8       4.5       4.9  PASS
+orders.summary.day              10    3497.4    3717.5    3717.5  FAIL
+catalog.search                  20       4.2       4.8       5.2  PASS
+
+=== round 3/3 (samples=20, warm-up=2, budget p95 <= 250 ms) ===
+workload                         n    p50 ms    p95 ms    max ms  result
+orders.list.status              20     490.6     496.8     500.6  FAIL
+orders.list.priority            20     519.8     588.7     622.1  FAIL
+orders.list.warehouse+status    20     486.4     495.0     496.4  FAIL
+orders.list.customer            20     480.5     485.1     485.5  FAIL
+orders.list.page2               20     500.1     505.5     505.5  FAIL
+orders.detail                   20       3.5       4.0       4.4  PASS
+orders.summary.day              10    3562.4    3829.6    3829.6  FAIL
+catalog.search                  20       3.9       4.4       4.9  PASS
+
+=== overall ===
+FAIL — p95 above budget:
+  round 1 / orders.list.status: p95 927.66 ms
+  round 1 / orders.list.priority: p95 601.05 ms
+  round 1 / orders.list.warehouse+status: p95 593.56 ms
+  round 1 / orders.list.customer: p95 604.45 ms
+  round 1 / orders.list.page2: p95 544.92 ms
+  round 1 / orders.summary.day: p95 3832.39 ms
+  round 2 / orders.list.status: p95 531.56 ms
+  round 2 / orders.list.priority: p95 491.68 ms
+  round 2 / orders.list.warehouse+status: p95 500.83 ms
+  round 2 / orders.list.customer: p95 495.09 ms
+  round 2 / orders.list.page2: p95 507.83 ms
+  round 2 / orders.summary.day: p95 3717.51 ms
+  round 3 / orders.list.status: p95 496.84 ms
+  round 3 / orders.list.priority: p95 588.7 ms
+  round 3 / orders.list.warehouse+status: p95 495.01 ms
+  round 3 / orders.list.customer: p95 485.11 ms
+  round 3 / orders.list.page2: p95 505.49 ms
+  round 3 / orders.summary.day: p95 3829.62 ms
+wrote run/bench-initial.json

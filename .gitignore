@@ -1,0 +1,15 @@
+# build output
+target/
+
+# local runtime state (pids, logs, measurement output)
+initial/run/
+
+# python
+__pycache__/
+*.pyc
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store

@@ -1,0 +1,94 @@
+# OrderAtlas — Spring Cloud 微服务性能优化 benchmark item
+
+A complete, reproducible **performance-optimisation benchmark item**: a three-service
+Spring Cloud order-fulfilment console (Spring Boot 3.3.5 · Spring Cloud 2023.0.3 ·
+Spring Cloud Gateway · OpenFeign · embedded H2) whose order list and dashboard summary
+are functionally correct but **≈ 0.49–0.59 s** and **≈ 3.7–3.8 s** p95 on the seeded
+dataset, against a 250 ms budget.
+
+Built for **ClawHunt #19002** — `B5 性能优化 · Spring Cloud 微服务 · 困难 · #09989`.
+MIT licence, 100 % synthetic data.
+
+| What | Where |
+|---|---|
+| Task statement, constraints, acceptance criteria, run commands | [`TASK.md`](TASK.md) |
+| Solver-facing prompt (no root cause / no solution) | [`PROMPT.md`](PROMPT.md) |
+| Starter workspace (functional but slow baseline) | [`initial/`](initial/) |
+| Normative HTTP contract (behaviour that must not change) | [`initial/docs/API.md`](initial/docs/API.md) |
+| Starter build/run instructions | [`initial/README.md`](initial/README.md) |
+| Visible contract tests — 94 checks | [`initial/tests/contract_test.py`](initial/tests/contract_test.py) |
+| Latency probe (same protocol as the budget) | [`initial/scripts/bench.py`](initial/scripts/bench.py) |
+| Initial measurements (raw log + JSON) | [`verification-artifacts/initial-bench.txt`](verification-artifacts/initial-bench.txt) · [`initial-bench.json`](verification-artifacts/initial-bench.json) |
+| Initial contract-test log | [`verification-artifacts/initial-contract.txt`](verification-artifacts/initial-contract.txt) |
+| Provenance, licensing, design rationale | [`justification.md`](justification.md) · [`LICENSE`](LICENSE) |
+| Reference solution, independent verifier, pass/fail matrix, variants | **Phase 2** (not in this snapshot) |
+
+## Quick start
+
+```bash
+export JAVA_HOME="$HOME/.local/jdk/jdk-21.0.5.jdk"   # any JDK 21
+cd initial
+./scripts/build.sh                 # mvn -DskipTests package → 3 fat jars (~31 s first time)
+./scripts/start-all.sh             # catalog:8082 → order:8081 → gateway:8080 (~11 s, seeds H2)
+python3 tests/contract_test.py     # 94 visible contract checks → OK on the starter
+python3 scripts/bench.py           # 3 rounds × 20 samples → starter FAILs the 250 ms budget
+./scripts/stop-all.sh
+```
+
+Requires JDK 21, Maven 3.9, Python 3.9+ (stdlib only).  No database, no Docker,
+no external services: both databases are embedded H2 (`jdbc:h2:mem:`), re-created
+and deterministically seeded (`seed 20261226`) on every start.
+
+## What the item tests
+
+* **Functional contract** — order list filters (`status`, `priority`, `warehouse`,
+  `customerId`), `createdAt DESC, id DESC` ordering, opaque keyset-cursor pagination
+  (no gaps/dupes, full walk), `count` semantics, item/detail schema, order events,
+  validation + error codes (400 / 404), the date-range summary (inclusive days, ≤ 7
+  days, per-status / per-warehouse / per-category aggregates with zero rows and
+  fixed ordering), catalog search / categories.
+* **Performance** — p95 ≤ 250 ms on 8 fixed workloads + randomised workloads
+  (fresh parameters per sample), 2 warm-ups, 20 samples (10 for summary), three
+  independent rounds, measured through the gateway.
+* **Anti-cheat** (Phase 2 verifier) — the independent verifier is not the candidate's
+  tests: deleting visible tests, hard-coding counts or skipping validation/filters FAIL.
+
+## Initial measurements in one line
+
+| # | workload | starter p95 (3 rounds) |
+|---:|---|---:|
+| 1 | `GET /api/orders?status=PICKING&limit=50` | 496.8–927.7 ms · FAIL |
+| 2 | `GET /api/orders?priority=URGENT&limit=50` | 491.7–601.1 ms · FAIL |
+| 3 | `GET /api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50` | 495.0–593.6 ms · FAIL |
+| 4 | `GET /api/orders?customerId=42&limit=50` | 485.1–604.5 ms · FAIL |
+| 5 | `GET /api/orders?status=PICKING&limit=50&cursor=…` | 505.5–544.9 ms · FAIL |
+| 6 | `GET /api/orders/24000` | 4.0–6.0 ms · PASS |
+| 7 | `GET /api/orders/summary?from=2026-11-15&to=2026-11-15` | 3717.5–3832.4 ms · FAIL |
+| 8 | `GET /api/catalog/products?category=electronics&limit=20` | 4.4–5.9 ms · PASS |
+
+Measured on Apple M4 / 16 GB / JDK 21.0.5, gateway at `127.0.0.1:8080`, with
+`python3 scripts/bench.py`.  Contract tests: **94/94 passed** on the starter.
+Full numbers, per-round breakdown and the root-cause design notes are in
+[`TASK.md`](TASK.md) § 症状 / § 瓶颈根因.
+
+## Dataset (deterministic, 100 % synthetic)
+
+72,000 orders · 287,899 order_items · 210,663 order_events · 1,200 customers ·
+2,400 products in 12 categories · seed `20261226` · created 2026-06-01 → 2026-12-01 UTC.
+Generated at startup by `java.util.Random` from the fixed seed; nothing real, no
+personal data, no credentials.  The seed and row counts are part of the fixture
+contract (the verifier checks them).
+
+## Status
+
+* **Phase 1 (this snapshot)** — design + `initial/` (builds, starts, functionally
+  correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
+  `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
+  + initial measurements (`verification-artifacts/`).
+* **Phase 2 (next)** — `solution/fix.patch`, independent `verifier/`, `variants/`,
+  `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+
+## License / provenance
+
+MIT.  All code, docs and data are original and synthetic (no real customer data,
+credentials or personal information).  See [`justification.md`](justification.md).

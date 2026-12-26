@@ -1,0 +1,240 @@
+{
+  "base": "http://127.0.0.1:8080",
+  "budget_ms": 250.0,
+  "samples": 20,
+  "warmup": 2,
+  "rounds": [
+    {
+      "round": 1,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 681.62,
+          "p95_ms": 927.66,
+          "max_ms": 1025.71,
+          "pass": false
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 556.48,
+          "p95_ms": 601.05,
+          "max_ms": 638.76,
+          "pass": false
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 560.11,
+          "p95_ms": 593.56,
+          "max_ms": 608.55,
+          "pass": false
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 540.34,
+          "p95_ms": 604.45,
+          "max_ms": 732.14,
+          "pass": false
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 520.79,
+          "p95_ms": 544.92,
+          "max_ms": 547.02,
+          "pass": false
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 4.74,
+          "p95_ms": 5.97,
+          "max_ms": 6.13,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 3602.69,
+          "p95_ms": 3832.39,
+          "max_ms": 3832.39,
+          "pass": false
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 5.31,
+          "p95_ms": 5.91,
+          "max_ms": 6.44,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 498.58,
+          "p95_ms": 531.56,
+          "max_ms": 652.28,
+          "pass": false
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 485.22,
+          "p95_ms": 491.68,
+          "max_ms": 493.39,
+          "pass": false
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 496.32,
+          "p95_ms": 500.83,
+          "max_ms": 504.47,
+          "pass": false
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 491.78,
+          "p95_ms": 495.09,
+          "max_ms": 497.92,
+          "pass": false
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 500.43,
+          "p95_ms": 507.83,
+          "max_ms": 509.39,
+          "pass": false
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 3.81,
+          "p95_ms": 4.53,
+          "max_ms": 4.89,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 3497.4,
+          "p95_ms": 3717.51,
+          "max_ms": 3717.51,
+          "pass": false
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 4.2,
+          "p95_ms": 4.75,
+          "max_ms": 5.22,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 490.61,
+          "p95_ms": 496.84,
+          "max_ms": 500.61,
+          "pass": false
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 519.75,
+          "p95_ms": 588.7,
+          "max_ms": 622.09,
+          "pass": false
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 486.4,
+          "p95_ms": 495.01,
+          "max_ms": 496.43,
+          "pass": false
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 480.55,
+          "p95_ms": 485.11,
+          "max_ms": 485.54,
+          "pass": false
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 500.15,
+          "p95_ms": 505.49,
+          "max_ms": 505.51,
+          "pass": false
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 3.53,
+          "p95_ms": 4.01,
+          "max_ms": 4.45,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 3562.45,
+          "p95_ms": 3829.62,
+          "max_ms": 3829.62,
+          "pass": false
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 3.86,
+          "p95_ms": 4.37,
+          "max_ms": 4.92,
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "pass": false
+}

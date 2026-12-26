@@ -1,0 +1,4 @@
+OrderAtlas contract tests against http://127.0.0.1:8080
+
+94/94 checks passed
+OK — contract tests passed
