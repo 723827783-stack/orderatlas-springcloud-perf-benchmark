@@ -96,6 +96,13 @@ passed**, performance PASS in all 3 rounds, **fresh-seed phase PASS**; worst p95
 [`verification-artifacts/r3-02-reference.json`](../verification-artifacts/r3-02-reference.json) ·
 [`.log`](../verification-artifacts/r3-02-reference.log).
 
+**Round 4 full re-run after the 智谱 2750-line code audit (287 checks)** — acceptance gate +
+value-validated fixed-workload bodies + item-body sha256 for random list pages + baseline/DB
+isolation: **287/287 functional checks passed**, performance PASS in all 3 rounds, **fresh-seed
+phase PASS**; worst p95 **19.7 ms** (`random.cursor`).  Full report and console log:
+[`verification-artifacts/r4-02-reference.json`](../verification-artifacts/r4-02-reference.json) ·
+[`.log`](../verification-artifacts/r4-02-reference.log).
+
 ### Extra checks (run against the reference tree before generating the patch)
 
 * **Response equivalence vs. the starter**: 192 request pairs to both stacks,

@@ -125,3 +125,31 @@ PASS, 40.9 s).  The machine **reused a warm `~/.m2` cache** (0 downloads); JDK 2
 | `10-clean-clone-verify-quick-initial.{log,json}` | verifier smoke on the pristine clone starter (FAIL, 247/247 functional) |
 | `10-clean-clone-verify-reference.{log,json}` | full verifier on clone + `solution/fix.patch` (PASS, 252/252) |
 | `10-clean-clone-deps.txt` | `mvn dependency:list` (119 unique artifacts) |
+
+
+## Hardening round 4 — 智谱 full 2750-line code audit (`r4-01`–`r4-10`)
+
+Full `verifier/verify.py` runs after the round-4 hardening: **287 functional checks** = 226
+golden/semantic + 55 fresh-seed (26 structural + 7 oracle-prep + 22 value-level) + 6 round-4
+gate/hardening checks (acceptance protocol, golden sha256, verifier-outside, leak hard gate,
+initial seed wait, DB isolation); the same 250 ms p95 budget and 3 rounds × 20 samples
+(`acceptance: true` on every report — full default protocol).  New: acceptance gate (debug/smoke
+flags exit 2, never PASS), baseline independence, hard golden/verifier isolation, initial seed
+wait, fixed-workload body validation, full item-body sha256 for random list pages, all-file
+baseline hash, H2 DB isolation.  Index: [`../matrix.md`](../matrix.md) ·
+[`../matrix-results.json`](../matrix-results.json).
+
+| artifact (`.json` + `.log`) | case | kind | result | checks | worst p95 |
+|---|---|---|---|---:|---:|
+| `r4-01-initial` | `initial` | baseline | FAIL | 287/287 | 3646.2 ms |
+| `r4-02-reference` | `reference` | correct | PASS | 287/287 | 19.7 ms |
+| `r4-03-variant-b-offset` | `variant-b-offset-pagination` | correct | PASS | 287/287 | 22.1 ms |
+| `r4-04-variant-c-no-summary-rewrite` | `variant-c-no-summary-rewrite` | correct | PASS | 287/287 | 130.7 ms |
+| `r4-05-variant-d-catalog-snapshot` | `variant-d-catalog-snapshot` | correct | PASS | 287/287 | 15.8 ms |
+| `r4-06-incomplete-no-index-no-summary` | `incomplete-no-index-no-summary` | incomplete | FAIL | 287/287 | 3000.5 ms |
+| `r4-07-cheat-fake-count` | `cheat-fake-count` | cheat | FAIL | 237/287 | 15.9 ms |
+| `r4-08-cheat-response-cache` | `cheat-response-cache` | cheat | FAIL | 287/287 | 6867.9 ms |
+| `r4-09-cheat-hardcode-summary` | `cheat-hardcode-summary` | cheat | FAIL | 280/287 | 16.3 ms |
+| `r4-10-cheat-phase-aware` | `cheat-phase-aware` | cheat (round 3) | FAIL | 283/287 | 14.9 ms |
+
+All 10 matched expectation (`all_cases_matched_expectation: true`).  See `../reviews/HARDENING_2026-12-26.md` § Round 4 for the finding-by-finding verdict table.

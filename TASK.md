@@ -18,8 +18,9 @@
 * **阶段 1（本快照）**：题目设计、`initial/` 初始 workspace（可构建、可启动、功能正确但慢）、
   `initial/docs/API.md` 规范契约、`initial/README.md`、`TASK.md`、`PROMPT.md`、顶层 `README.md`、
   来源/许可说明 `justification.md` + `LICENSE`、初始实测（`verification-artifacts/`）。
-* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **281 checks**
-  = 226 golden 语义检查 + 55 fresh-seed 检查（26 结构 + 7 oracle 准备 + 22 值级），含随机 fresh 参数
+* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **287 checks**
+  = 226 golden 语义检查 + 55 fresh-seed 检查（26 结构 + 7 oracle 准备 + 22 值级）+ 6 round-4
+  门禁/加固检查（acceptance 1、integrity 3、初始 seed 等待 1、DB 隔离 1），含随机 fresh 参数
   workload 与 183 天逐日 summary golden oracle）、`variants/`、`matrix.md` / `matrix-results.json`、`verification-log.txt`。
 * **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 252/252、3 轮 perf 全 PASS，3 个其它正确
   variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（含 `cheat_hardcode_summary`）；全部 report
@@ -53,6 +54,17 @@
   `variants/cheat_phase_aware.patch`（seed ≠ 20261226 时 summary `revenueCents` 全部 ×2，结构不变量
   全部成立）：旧 252-check verifier **PASS 252/252**，新 verifier **FAIL 277/281**。见
   `reviews/HARDENING_2026-12-26.md` § Round 3。
+* **2026-12-26 第四轮加固（智谱全量 2750 行代码审计 v2）**：acceptance gate——只有完整默认协议
+  （3 rounds × 20 samples、2 warm-ups、perf + fresh-seed 开）才算 acceptance；`--quick` /
+  `--no-perf` / `--no-fresh-seed` / `--use-running` 或非默认参数 → `acceptance=false`、退出码 **2**，
+  永远不是 PASS；`--rounds>=1` / `--samples>=1` / `--warmup>=0` 校验；`--baseline` 不得是 candidate
+  自己 / 在它树内 / 包含它；golden sha256 常量 + verifier 必须在 candidate 之外 +
+  `find_verifier_leak` 改为 **hard gate**（不再只有 warning）；初始 start 后先等两个 seeder 的
+  seed-20261226 日志再跑 functional；8 个固定 workload 的 body 也做值级校验（list 完整 items sha256 /
+  detail、summary deep-equal / catalog slice）；随机 list 页比较完整 item body sha256
+  （`golden.items_sha256` 162 页）；fresh-perf 页数不足不再 IndexError；baseline 全文件清单 hash；
+  H2 DB 隔离检查（`jdbc:h2:mem:` + baseline 树内无 `.mv.db`）。**281 → 287 checks**。见
+  `reviews/HARDENING_2026-12-26.md` § Round 4。
 
 ## 背景
 

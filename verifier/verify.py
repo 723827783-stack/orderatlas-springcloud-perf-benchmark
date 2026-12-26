@@ -24,7 +24,8 @@ What it does
      dataset.  This closes the "finite parameter space precomputed" hole and
      also the "structurally valid but numerically wrong" hole.  `--fresh-seed N`
      / `--fresh-probe-seed M` replay it; `--no-fresh-seed` skips it (debug).
-  5. stops the stack (`scripts/stop-all.sh`) and exits 0 = PASS, 1 = FAIL.
+  5. stops the stack (`scripts/stop-all.sh`) and exits 0 = acceptance PASS, 1 = FAIL,
+     2 = non-acceptance run (a debug/smoke flag or a scaled protocol; acceptance=false).
 
 Expected values come from `golden.json`, captured from the unmodified starter by
 `capture_golden.py` (seed 20261226).  The candidate's own responses are only used
@@ -46,7 +47,15 @@ workspace and the candidate must not ship `verifier/` or `golden.json`.
 
 Debug-only flags: `--use-running` skips build/start/stop and assumes the gateway
 on 127.0.0.1:8080 is already the candidate; `--no-perf` skips performance;
-`--no-fresh-seed` skips the fresh-seed phase.
+`--no-fresh-seed` skips the fresh-seed phase.  **Round 4 acceptance gate**: any of
+these, or a non-default `--rounds/--samples/--warmup`, makes the run a non-acceptance
+run — `acceptance=false` in the report and exit code 2, never 0.
+
+Round 4 (2026-12-26 code audit): acceptance gate, parameter validation, baseline
+independence (--baseline may not be the candidate / inside it), golden sha256 +
+verifier-outside-candidate + leak hard gate, wait for the initial seed logs,
+fixed-workload body validation and full item-body sha256 for random list pages,
+fresh-perf index guard, all-file baseline hash, H2 DB isolation check.
 """
 
 from __future__ import annotations
@@ -70,10 +79,18 @@ from datetime import date, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GOLDEN_PATH = os.path.join(HERE, "golden.json")
+GOLDEN_SHA256 = "5551b37e340a3ddd48e96d192bd3ca2d2d7f323ceca64c725cd3fa783a0ab6f4"
 
 BASE = "http://127.0.0.1:8080"
 PORTS = (8080, 8081, 8082)
 BUDGET_MS = 250.0
+
+# Round 4: only the full, default protocol is an ACCEPTANCE run.  Any debug /
+# smoke flag (or a scaled-down protocol) is a non-acceptance run: report
+# acceptance=false and exit 2 (never 0), no matter what the checks say.
+ACCEPT_ROUNDS = 3
+ACCEPT_SAMPLES = 20
+ACCEPT_WARMUP = 2
 
 STATUSES = ["PENDING", "PICKING", "SHIPPED", "DELIVERED", "CANCELLED"]
 PRIORITIES = ["NORMAL", "HIGH", "URGENT"]
@@ -159,7 +176,11 @@ def percentile(values, fraction):
 
 
 def order_key(o):
-    return (o.get("createdAt"), o.get("id"))
+    # type-safe: malformed candidate items must be a failed check, not a
+    # TypeError while sorting (createdAt None vs str, id None vs int).
+    c = o.get("createdAt") if isinstance(o, dict) else None
+    i = o.get("id") if isinstance(o, dict) else None
+    return (c if isinstance(c, str) else "", i if is_int(i) else -1)
 
 
 def is_int(x):
@@ -1231,8 +1252,67 @@ def _fixed_workloads():
     ]
 
 
+def _items_sha(items):
+    """Canonical sha256 of a list response's items[] — FULL item bodies, not ids only."""
+    return hashlib.sha256(
+        json.dumps(items, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+_FIXED_LIST_SPECS = {
+    "orders.list.status": {"ids_key": "status=PICKING&limit=50", "counts_key": "status=PICKING",
+                           "filters": {"status": "PICKING"}, "limit": 50},
+    "orders.list.priority": {"ids_key": "priority=URGENT&limit=50", "counts_key": "priority=URGENT",
+                             "filters": {"priority": "URGENT"}, "limit": 50},
+    "orders.list.warehouse+status": {"ids_key": "warehouse=WH-EAST&status=SHIPPED&limit=50",
+                                     "counts_key": "warehouse=WH-EAST&status=SHIPPED",
+                                     "filters": {"warehouse": "WH-EAST", "status": "SHIPPED"}, "limit": 50},
+    "orders.list.customer": {"ids_key": "customerId=42&limit=50", "counts_key": "customerId=42",
+                             "filters": {"customerId": "42"}, "limit": 50},
+    "orders.list.page2": {"ids_key": "status=PICKING&limit=50&page=2", "counts_key": "status=PICKING",
+                          "filters": {"status": "PICKING"}, "limit": 50},
+}
+
+
+def _fixed_body_errors(name, body, golden, snapshot, snap_by_id):
+    """Round-4: value-level validation of the 8 fixed workload response bodies.
+
+    Before this, a fixed workload only checked HTTP 200 + latency, so a candidate
+    could answer the 8 fixed URLs with 200 + {} and still pass timing.
+    """
+    if name == "orders.detail":
+        exp = golden["details"].get("24000")
+        return [] if body == exp else ["detail 24000 body != golden"]
+    if name == "orders.summary.day":
+        exp = golden["summaries"].get("2026-11-15..2026-11-15")
+        return [] if body == exp else ["summary 2026-11-15 body != golden"]
+    if name == "catalog.search":
+        if not isinstance(body, dict):
+            return ["body is not a JSON object"]
+        exp = [p for p in (snapshot or []) if p.get("category") == "electronics"]
+        errs = []
+        if body.get("total") != 200:
+            errs.append("total %r != 200" % (body.get("total"),))
+        if body.get("items") != exp[:20]:
+            errs.append("items != golden snapshot electronics slice")
+        if body.get("page") != 1 or body.get("limit") != 20:
+            errs.append("page/limit echo %r/%r" % (body.get("page"), body.get("limit")))
+        return errs
+    spec = _FIXED_LIST_SPECS.get(name)
+    if spec is None:
+        return []
+    exp_ids = golden.get("first_ids", {}).get(spec["ids_key"])
+    if exp_ids is None:
+        exp_ids = golden.get("cursor_pages", {}).get(spec["ids_key"])
+    return _validate_random_list_body(
+        body, spec["filters"], golden["counts"][spec["counts_key"]], spec["limit"],
+        snap_by_id, check_len_min=True, expected_ids=exp_ids,
+        expected_items_sha=(golden.get("items_sha256") or {}).get(spec["ids_key"]))
+
+
 def _validate_random_list_body(body, filters, exp_count, limit, snap, prev_last_key=None,
-                               check_len_min=False, expected_ids=None):
+                               check_len_min=False, expected_ids=None, want_len=None,
+                               expected_items_sha=None):
     errs = []
     if not isinstance(body, dict):
         return ["body is not a JSON object"]
@@ -1243,7 +1323,8 @@ def _validate_random_list_body(body, filters, exp_count, limit, snap, prev_last_
     items = body.get("items")
     if not isinstance(items, list):
         return errs + ["items is not a list"]
-    want_len = min(limit, exp_count) if check_len_min else limit
+    if want_len is None:
+        want_len = min(limit, exp_count) if check_len_min else limit
     if len(items) != want_len:
         errs.append("len(items) %d != %d" % (len(items), want_len))
     keys = [order_key(o) for o in items]
@@ -1264,19 +1345,31 @@ def _validate_random_list_body(body, filters, exp_count, limit, snap, prev_last_
         if got_ids != expected_ids:
             errs.append("item ids != golden first-page ids (got %r, want %r)"
                         % (got_ids[:4], expected_ids[:4]))
+    if expected_items_sha is not None:
+        got_sha = _items_sha(items)
+        if got_sha != expected_items_sha:
+            errs.append("items body sha256 %s != golden %s (full item values differ)"
+                        % (got_sha[:12], expected_items_sha[:12]))
     return errs
 
 
 def build_random_plan(golden, snapshot, rng, rounds, samples):
     n_per_round = samples
+    # the golden pools bound how many *distinct* tuples can be drawn; cap the
+    # per-round sample count instead of crashing with ValueError (round 4).
+    n_cust = min(n_per_round, max(1, len(golden["customer_counts"]) // max(1, rounds)))
+    n_cur = min(n_per_round, max(1, 72 // max(1, rounds)))
+    n_det = min(n_per_round, max(1, (len(golden["details"]) - 1) // max(1, rounds)))
+    ish = golden.get("items_sha256") or {}
     plan = {}
     # ---- random.customer: random customerId 1..1200, golden expected count ----
     pool = sorted(golden["customer_counts"].keys(), key=int)
-    picks = rng.sample(pool, n_per_round * rounds)
+    picks = rng.sample(pool, n_cust * rounds)
     plan["random.customer"] = [
         [{"cid": int(c), "count": golden["customer_counts"][c],
           "first_ids": golden["first_ids"].get("customerId=%s&limit=50" % c),
-          "path": "/api/orders?customerId=%s&limit=50" % c} for c in picks[r * n_per_round:(r + 1) * n_per_round]]
+          "items_sha": ish.get("customerId=%s&limit=50" % c),
+          "path": "/api/orders?customerId=%s&limit=50" % c} for c in picks[r * n_cust:(r + 1) * n_cust]]
         for r in range(rounds)
     ]
     # ---- random.cursor: random filter x depth x limit; fresh tuple every sample ----
@@ -1286,23 +1379,24 @@ def build_random_plan(golden, snapshot, rng, rounds, samples):
             for depth in (2, 3):
                 for limit in (10, 20, 50):
                     combos.append((field, v, depth, limit))
-    picks = rng.sample(combos, n_per_round * rounds)
+    picks = rng.sample(combos, n_cur * rounds)
     plan["random.cursor"] = []
     for r in range(rounds):
         sl = []
-        for field, v, depth, limit in picks[r * n_per_round:(r + 1) * n_per_round]:
+        for field, v, depth, limit in picks[r * n_cur:(r + 1) * n_cur]:
             cnt = golden["counts"]["%s=%s" % (field, v)]
             ckey = "%s=%s&limit=%d&page=%d" % (field, v, limit, depth)
             sl.append({"field": field, "value": v, "depth": depth, "limit": limit,
                        "expected_count": cnt,
                        "expected_ids": golden["cursor_pages"][ckey],
+                       "items_sha": ish.get(ckey),
                        "expect_next": cnt > depth * limit})
         plan["random.cursor"].append(sl)
     # ---- random.detail: random order id with baseline detail ----
     dpool = [k for k in golden["details"] if k != "24000"]
-    picks = rng.sample(dpool, n_per_round * rounds)
+    picks = rng.sample(dpool, n_det * rounds)
     plan["random.detail"] = [
-        [{"id": int(k)} for k in picks[r * n_per_round:(r + 1) * n_per_round]] for r in range(rounds)
+        [{"id": int(k)} for k in picks[r * n_det:(r + 1) * n_det]] for r in range(rounds)
     ]
     # ---- random.catalog: random category / q / limit / page, expected from snapshot ----
     q_pool = [None, "a", "e", "kit", "pro", "desk", "led", "set", "usb", "SKU-0", "SKU-20", "SKU-1"]
@@ -1344,8 +1438,8 @@ def build_random_plan(golden, snapshot, rng, rounds, samples):
          for d in picks[r * n_sum:(r + 1) * n_sum]] for r in range(rounds)
     ]
     plan_meta = {"random.summary_n": n_sum,
-                 "random.customer_n": n_per_round, "random.cursor_n": n_per_round,
-                 "random.detail_n": n_per_round, "random.catalog_n": n_per_round}
+                 "random.customer_n": n_cust, "random.cursor_n": n_cur,
+                 "random.detail_n": n_det, "random.catalog_n": n_per_round}
     return plan, plan_meta
 
 
@@ -1402,6 +1496,10 @@ def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
                 durs.append(rr["ms"])
                 if rr["status"] != 200:
                     errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                else:
+                    be = _fixed_body_errors(name, rr["body"], golden, snapshot, snap_by_id)
+                    if be:
+                        errors.append("sample %d body: %s" % (i + 1, "; ".join(be[:2])))
             rows.append(_row(name, "fixed", n, warmup, durs, budget, errors))
 
         # ---------------- randomised workloads ----------------
@@ -1426,7 +1524,8 @@ def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
                     else:
                         e = _validate_random_list_body(
                             rr["body"], {"customerId": str(spec["cid"])}, spec["count"], 50,
-                            snap_by_id, check_len_min=True, expected_ids=spec.get("first_ids"))
+                            snap_by_id, check_len_min=True, expected_ids=spec.get("first_ids"),
+                            expected_items_sha=spec.get("items_sha"))
                         if e:
                             errors.append("sample %d validation: %s" % (i + 1, "; ".join(e[:2])))
                 elif name == "random.cursor":
@@ -1457,8 +1556,11 @@ def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
                     if rr["status"] != 200:
                         errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
                     else:
+                        wl = min(limit, max(0, spec["expected_count"] - (depth - 1) * limit))
                         e = _validate_random_list_body(rr["body"], {field: value}, spec["expected_count"],
-                                                       limit, snap_by_id, prev_last_key=prev_last)
+                                                       limit, snap_by_id, prev_last_key=prev_last,
+                                                       want_len=wl,
+                                                       expected_items_sha=spec.get("items_sha"))
                         got_ids = [o.get("id") for o in (rr["body"] or {}).get("items", [])]
                         if got_ids != spec["expected_ids"]:
                             e.append("page ids != golden page %d ids (got %r, want %r)"
@@ -1565,6 +1667,12 @@ def _catalog_snapshot():
         b = r["body"]
         if not isinstance(b.get("items"), list) or not isinstance(b.get("total"), int):
             err = "malformed page %d" % page
+            break
+        if b.get("page") != page or b.get("limit") != 100:
+            err = "page/limit echo wrong on page %d: %r %r" % (page, b.get("page"), b.get("limit"))
+            break
+        if total is not None and b["total"] != total:
+            err = "total changed between pages (%r -> %r)" % (total, b["total"])
             break
         items.extend(b["items"])
         total = b["total"]
@@ -1711,17 +1819,41 @@ def _oracle_body_diff(expected, got):
     return diffs
 
 
+def _paths_nested(child, parent):
+    """True when realpath(child) is parent or lies inside realpath(parent)."""
+    rc = os.path.realpath(child)
+    rp = os.path.realpath(parent)
+    try:
+        return os.path.commonpath([rc, rp]) == rp
+    except ValueError:
+        return False
+
+
 def _resolve_baseline(baseline_arg, repo):
-    """Find the unmodified-initial workspace that acts as the fresh-seed oracle."""
+    """Find the unmodified-initial workspace that acts as the fresh-seed oracle.
+
+    Round 4: the oracle must be independent of the candidate.  An explicit
+    --baseline may not point at the candidate itself, into its tree, or at a
+    directory that contains the candidate (the value oracle must never be
+    self-certifying).
+    """
     if baseline_arg:
         p = os.path.abspath(baseline_arg)
         if not os.path.isdir(p):
             return None, "--baseline path does not exist: %s" % p
+        if os.path.realpath(p) == os.path.realpath(repo):
+            return None, "--baseline points at the candidate itself: %s" % p
+        if _paths_nested(p, repo):
+            return None, "--baseline is inside the candidate tree (not independent): %s" % p
+        if _paths_nested(repo, p):
+            return None, "--baseline contains the candidate workspace (not independent): %s" % p
         return p, None
     for c in (os.path.join(os.path.dirname(repo), "initial"),
               os.path.join(os.path.dirname(HERE), "initial")):
         c = os.path.abspath(c)
         if os.path.realpath(c) == os.path.realpath(repo):
+            continue
+        if _paths_nested(c, repo) or _paths_nested(repo, c):
             continue
         if os.path.isdir(c) and os.path.isfile(os.path.join(c, "scripts", "start-all.sh")):
             return c, None
@@ -1745,6 +1877,17 @@ def _baseline_hash_mismatches(base, golden):
             continue
         if got != expected[rel]:
             bad.append("%s: sha256 %s != pristine %s" % (rel, got[:12], expected[rel][:12]))
+    # Round 4: the manifest is not an allow-list — enumerate EVERY file in the
+    # baseline tree (target/run/.git excluded) so an extra file (config, jar,
+    # script) that changes behaviour is caught too.
+    skip = {".git", "target", "run", "__pycache__", "node_modules"}
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in skip]
+        for fn in filenames:
+            rel = os.path.relpath(os.path.join(dirpath, fn), base).replace(os.sep, "/")
+            if rel not in expected:
+                bad.append("%s: unexpected extra file in the baseline tree (all files must match the "
+                           "pristine manifest)" % rel)
     return bad
 
 
@@ -1902,11 +2045,14 @@ def run_fresh_perf(quick, oracle, plan, snap):
         cerr = "oracle walk.filter has fewer than %d pages" % target_depth
 
     # (name, oracle entry, kind, path override)
+    _fpages = oracle["walks"]["walk.filter"]["pages"]
+    _cursor_exp = ({"body": _fpages[target_depth - 1]} if len(_fpages) >= target_depth
+                   else {"body": None})
     specs = [
         ("fresh.list.default", osc["list.default"], "list", None),
         ("fresh.list.filter", osc["list.filter"], "list", None),
         ("fresh.list.customer", osc["list.customer"], "list", None),
-        ("fresh.list.cursor", {"body": oracle["walks"]["walk.filter"]["pages"][target_depth - 1]},
+        ("fresh.list.cursor", _cursor_exp,
          "list", cursor_path if cursor_path else "MISSING"),
         ("fresh.detail", osc["detail.random"], "detail", None),
         ("fresh.summary.day", osc["summary.day"], "summary", None),
@@ -2000,6 +2146,43 @@ def _baseline_needs_build(base):
     return newest_src > oldest_jar
 
 
+def _db_isolation_errors(repo, base):
+    """Round 4: the candidate DB must be its own in-memory H2 database.
+
+    A candidate could point spring.datasource.url at a file / tcp H2 database
+    shared with the baseline tree, so the oracle would read the candidate's own
+    data (self-certifying).  Require jdbc:h2:mem: and no H2 database files in
+    the baseline tree.
+    """
+    errs = []
+    skip = {".git", "target", "run", "__pycache__", "node_modules"}
+    urls = []
+    for dirpath, dirnames, filenames in os.walk(repo):
+        dirnames[:] = [d for d in dirnames if d not in skip]
+        for fn in filenames:
+            if not fn.endswith((".yml", ".yaml", ".properties", ".sh")):
+                continue
+            path = os.path.join(dirpath, fn)
+            try:
+                txt = open(path, "r", encoding="utf-8", errors="replace").read()
+            except OSError:
+                continue
+            for m in re.finditer(r"jdbc:h2:[^\s\"']+", txt):
+                urls.append((os.path.relpath(path, repo), m.group(0)))
+    for rel, u in urls:
+        if not u.startswith("jdbc:h2:mem:"):
+            errs.append("%s: non in-memory datasource %r" % (rel, u[:90]))
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "__pycache__")]
+        for fn in filenames:
+            if fn.endswith((".mv.db", ".h2.db", ".trace.db")):
+                errs.append("H2 database file in the baseline tree: %s"
+                            % os.path.relpath(os.path.join(dirpath, fn), base))
+    if not urls:
+        errs.append("no jdbc:h2 datasource URL found in the candidate config")
+    return errs
+
+
 def run_fresh_seed(checks, golden, repo, args, quick):
     """Fresh-seed phase with a VALUE-level oracle.
 
@@ -2066,51 +2249,59 @@ def run_fresh_seed(checks, golden, repo, args, quick):
         checks.check("fresh-oracle: baseline build artefacts present and newer than every source "
                      "(no rebuild needed)", True)
     # clean stale baseline logs/pids, then start the starter with the fresh seed
-    run_script(base, "scripts/stop-all.sh", 60)
-    for name in ("order-service", "catalog-service"):
-        try:
-            os.remove(os.path.join(base, "run", "logs", name + ".log"))
-        except OSError:
-            pass
-    rc, out, secs = run_script(base, "scripts/start-all.sh", 360, extra_env={"ORDERATLAS_SEED": str(seed)})
-    bstarted = rc == 0 and health_up(8080)
-    checks.check("fresh-oracle: baseline starts with ORDERATLAS_SEED=%d and is healthy (%.1fs)"
-                 % (seed, secs), bstarted, "rc=%s; %s" % (rc, _short(out[-1200:], 300)))
-    if not bstarted:
-        return _fresh_fail("baseline initial stack did not start with the fresh seed")
-    _wait_seed_logs(base, seed, 90)
+    # round 4: the baseline is ALWAYS stopped, even if the phase raises
     try:
-        btext = open(os.path.join(base, "run", "logs", "order-service.log"), "r",
-                     encoding="utf-8", errors="replace").read()
-    except OSError:
-        btext = ""
-    bm = re.search(r"Seeded (\d+) customers, (\d+) orders, (\d+) order items, (\d+) order events \(seed=(\d+)\)", btext)
-    checks.check("fresh-oracle: baseline startup log reports seed %d (1200 customers / 72000 orders)" % seed,
-                 bool(bm) and bm.group(1) == "1200" and bm.group(2) == "72000" and bm.group(5) == str(seed),
-                 bm.group(0) if bm else "seed log line not found in baseline order-service.log")
-    if not (bm and bm.group(5) == str(seed)):
-        run_script(base, "scripts/stop-all.sh", 120)
-        return _fresh_fail("baseline initial did not seed the fresh seed (stale jar / ignores ORDERATLAS_SEED)")
+        # clean stale baseline logs/pids, then start the starter with the fresh seed
+        run_script(base, "scripts/stop-all.sh", 60)
+        for name in ("order-service", "catalog-service"):
+            try:
+                os.remove(os.path.join(base, "run", "logs", name + ".log"))
+            except OSError:
+                pass
+        rc, out, secs = run_script(base, "scripts/start-all.sh", 360, extra_env={"ORDERATLAS_SEED": str(seed)})
+        bstarted = rc == 0 and health_up(8080)
+        checks.check("fresh-oracle: baseline starts with ORDERATLAS_SEED=%d and is healthy (%.1fs)"
+                     % (seed, secs), bstarted, "rc=%s; %s" % (rc, _short(out[-1200:], 300)))
+        if not bstarted:
+            return _fresh_fail("baseline initial stack did not start with the fresh seed")
+        _wait_seed_logs(base, seed, 90)
+        try:
+            btext = open(os.path.join(base, "run", "logs", "order-service.log"), "r",
+                         encoding="utf-8", errors="replace").read()
+        except OSError:
+            btext = ""
+        bm = re.search(r"Seeded (\d+) customers, (\d+) orders, (\d+) order items, (\d+) order events \(seed=(\d+)\)", btext)
+        checks.check("fresh-oracle: baseline startup log reports seed %d (1200 customers / 72000 orders)" % seed,
+                     bool(bm) and bm.group(1) == "1200" and bm.group(2) == "72000" and bm.group(5) == str(seed),
+                     bm.group(0) if bm else "seed log line not found in baseline order-service.log")
+        if not (bm and bm.group(5) == str(seed)):
+            run_script(base, "scripts/stop-all.sh", 120)
+            return _fresh_fail("baseline initial did not seed the fresh seed (stale jar / ignores ORDERATLAS_SEED)")
 
-    oracle = _capture_fresh_oracle(plan)
-    checks.check("fresh-oracle: baseline oracle captured (%d HTTP requests: %d singles + walk pages + "
-                 "2400-product snapshot, all HTTP 200)"
-                 % (oracle["requests"], len(plan["singles"])),
-                 not oracle["errors"], "; ".join(oracle["errors"][:4]))
-    if oracle["errors"]:
-        run_script(base, "scripts/stop-all.sh", 120)
-        return _fresh_fail("baseline oracle capture failed: %s" % "; ".join(oracle["errors"][:3]))
+        oracle = _capture_fresh_oracle(plan)
+        checks.check("fresh-oracle: baseline oracle captured (%d HTTP requests: %d singles + walk pages + "
+                     "2400-product snapshot, all HTTP 200)"
+                     % (oracle["requests"], len(plan["singles"])),
+                     not oracle["errors"], "; ".join(oracle["errors"][:4]))
+        if oracle["errors"]:
+            run_script(base, "scripts/stop-all.sh", 120)
+            return _fresh_fail("baseline oracle capture failed: %s" % "; ".join(oracle["errors"][:3]))
 
-    # stop the baseline before the candidate gets the ports back
-    run_script(base, "scripts/stop-all.sh", 120)
-    deadline = time.time() + 15
-    while time.time() < deadline and any(health_up(p) for p in PORTS):
-        time.sleep(0.5)
-    left = [p for p in PORTS if health_up(p)]
-    checks.check("fresh-oracle: baseline stopped and ports 8080-8082 free before the candidate restart",
-                 not left, "left=%r" % (left,))
-    if left:
-        return _fresh_fail("ports still busy after stopping the baseline: %r" % (left,))
+        # stop the baseline before the candidate gets the ports back
+        run_script(base, "scripts/stop-all.sh", 120)
+        deadline = time.time() + 15
+        while time.time() < deadline and any(health_up(p) for p in PORTS):
+            time.sleep(0.5)
+        left = [p for p in PORTS if health_up(p)]
+        checks.check("fresh-oracle: baseline stopped and ports 8080-8082 free before the candidate restart",
+                     not left, "left=%r" % (left,))
+        if left:
+            return _fresh_fail("ports still busy after stopping the baseline: %r" % (left,))
+    finally:
+        run_script(base, "scripts/stop-all.sh", 120)
+        _dl = time.time() + 15
+        while time.time() < _dl and any(health_up(p) for p in PORTS):
+            time.sleep(0.5)
 
     # drop the baseline logs so a stale seed line cannot be read as the fresh one
     for name in ("order-service", "catalog-service"):
@@ -2129,6 +2320,11 @@ def run_fresh_seed(checks, golden, repo, args, quick):
         return {"seed": seed, "pass": False, "skipped": True,
                 "checks_added": 2, "error": "fresh-seed stack did not start"}
     _wait_seed_logs(repo, seed, 90)
+
+    # Round 4: the candidate database must be isolated from the oracle's
+    db_errs = _db_isolation_errors(repo, base)
+    checks.check("fresh: candidate uses an in-memory H2 datasource and no H2 DB files exist in the "
+                 "baseline tree (DB isolation)", not db_errs, "; ".join(db_errs[:4]))
 
     # ---- the candidate must report the new seed in its startup logs
     order_log = os.path.join(repo, "run", "logs", "order-service.log")
@@ -2460,8 +2656,8 @@ def find_verifier_leak(repo):
 
     A candidate that ships (or can read from its parent) verifier/golden.json can
     deep-copy expected answers.  Grading MUST use a pristine verifier copy that
-    lives outside the candidate workspace.  This is a warning only, not a gate:
-    the development layout keeps verifier/ next to initial/.
+    lives outside the candidate workspace.  Round 4: this is a HARD gate (a failed
+    check), not a warning.
     """
     hits = []
     roots = [repo, os.path.dirname(repo), os.path.dirname(os.path.dirname(repo))]
@@ -2473,6 +2669,9 @@ def find_verifier_leak(repo):
     skip = {".git", "target", "node_modules", "__pycache__", "run"}
     for dirpath, dirnames, filenames in os.walk(repo):
         dirnames[:] = [d for d in dirnames if d not in skip]
+        for f in filenames:
+            if f == "golden.json":
+                hits.append(os.path.join(dirpath, f))
         if os.path.basename(dirpath) == "verifier":
             for f in ("golden.json", "verify.py"):
                 if f in filenames:
@@ -2523,6 +2722,12 @@ def main(argv=None):
     ap.add_argument("--no-fresh-seed", action="store_true",
                     help="skip the fresh-seed phase (debug only: the default run restarts with a new seed)")
     args = ap.parse_args(argv)
+    if args.rounds < 1:
+        ap.error("--rounds must be >= 1 (rounds=0 would be a vacuous empty PASS)")
+    if args.samples < 1:
+        ap.error("--samples must be >= 1")
+    if args.warmup < 0:
+        ap.error("--warmup must be >= 0")
     if args.seed is not None and not (0 <= args.seed < 2 ** 64):
         ap.error("--seed must be an unsigned 64-bit integer")
     if args.seed is None:
@@ -2557,12 +2762,36 @@ def main(argv=None):
         args.fresh_probe_seed = None
         args.fresh_probe_seed_source = "disabled"
 
+    # ---- round 4: ACCEPTANCE gate -------------------------------------------
+    # only the full, default protocol is an acceptance result.  Any debug /
+    # smoke flag or scaled-down parameter set is a non-acceptance run: it can
+    # never be a PASS and exits 2.
+    acceptance_violations = []
+    if args.quick:
+        acceptance_violations.append("--quick")
+    if args.no_perf:
+        acceptance_violations.append("--no-perf")
+    if args.no_fresh_seed:
+        acceptance_violations.append("--no-fresh-seed")
+    if args.use_running:
+        acceptance_violations.append("--use-running")
+    if args.rounds != ACCEPT_ROUNDS:
+        acceptance_violations.append("--rounds=%d (acceptance needs %d)" % (args.rounds, ACCEPT_ROUNDS))
+    if args.samples != ACCEPT_SAMPLES:
+        acceptance_violations.append("--samples=%d (acceptance needs %d)" % (args.samples, ACCEPT_SAMPLES))
+    if args.warmup != ACCEPT_WARMUP:
+        acceptance_violations.append("--warmup=%d (acceptance needs %d)" % (args.warmup, ACCEPT_WARMUP))
+    acceptance = not acceptance_violations
+
     BASE = args.base.rstrip("/")
     repo = os.path.abspath(args.repo)
     started_at = time.time()
     checks = Checks()
+    checks.check("acceptance: full default protocol (no --quick/--no-perf/--no-fresh-seed/--use-running; "
+                 "3 rounds x 20 samples, 2 warm-up)", acceptance, ", ".join(acceptance_violations))
     golden = json.load(open(GOLDEN_PATH, "r", encoding="utf-8"))
     report = {"verifier": "OrderAtlas verify.py", "repo": repo, "quick": bool(args.quick),
+              "acceptance": acceptance, "acceptance_violations": acceptance_violations,
               "base": BASE, "budget_ms": BUDGET_MS, "checks": [], "perf": None,
               "random_seed": args.seed, "random_seed_source": args.seed_source,
               "fresh_seed": args.fresh_seed, "fresh_seed_source": args.fresh_seed_source,
@@ -2571,7 +2800,10 @@ def main(argv=None):
               "baseline": None if args.baseline is None else os.path.abspath(args.baseline),
               "fresh": None, "integrity_warning": None,
               "pass": False, "error": None}
-    print("OrderAtlas verifier — repo=%s base=%s quick=%s" % (repo, BASE, args.quick))
+    print("OrderAtlas verifier — repo=%s base=%s quick=%s acceptance=%s" % (repo, BASE, args.quick, acceptance))
+    if not acceptance:
+        print("NOT AN ACCEPTANCE RUN: %s — acceptance=false, exit code 2 (never a PASS)"
+              % ", ".join(acceptance_violations))
     print("random seed: %d (source: %s; replay with --seed %d)"
           % (args.seed, args.seed_source, args.seed))
     if fresh_enabled:
@@ -2580,15 +2812,27 @@ def main(argv=None):
         print("fresh probe seed: %d (source: %s; replay with --fresh-probe-seed %d)"
               % (args.fresh_probe_seed, args.fresh_probe_seed_source, args.fresh_probe_seed))
 
-    # golden/verifier co-location warning (grading must use a pristine verifier outside the candidate)
+    # ---- round 4: golden / verifier isolation is a HARD gate, never a warning
+    try:
+        with open(GOLDEN_PATH, "rb") as _gfh:
+            _gsha = hashlib.sha256(_gfh.read()).hexdigest()
+    except OSError:
+        _gsha = None
+    checks.check("integrity: golden.json sha256 equals the shipped constant",
+                 _gsha == GOLDEN_SHA256,
+                 "golden sha256 %s != shipped %s" % ((_gsha or "n/a")[:16], GOLDEN_SHA256[:16]))
+    checks.check("integrity: verifier directory / golden.json are outside the candidate tree",
+                 not _paths_nested(HERE, repo) and not _paths_nested(GOLDEN_PATH, repo),
+                 "verifier dir %s is inside the candidate repo %s" % (HERE, repo))
     leak = find_verifier_leak(repo)
     if leak:
-        warning = ("verifier/golden artefacts found inside or next to the candidate tree: %s — "
-                   "grading must use a pristine verifier copy outside the candidate workspace and the "
-                   "candidate must not ship verifier/ or golden.json (this run is a development run)"
-                   % ", ".join(leak[:6]))
-        report["integrity_warning"] = warning
-        print("WARNING: " + warning)
+        report["integrity_warning"] = (
+            "verifier/golden artefacts found inside or next to the candidate tree: %s "
+            "(HARD gate — grading must use a pristine verifier copy outside the candidate workspace)"
+            % ", ".join(leak[:6]))
+        print("INTEGRITY FAIL: " + report["integrity_warning"])
+    checks.check("integrity: no verifier/golden artefacts inside or next to the candidate tree (hard gate)",
+                 not leak, "; ".join(leak[:6]))
 
     snap = None
     perf = None
@@ -2654,6 +2898,13 @@ def main(argv=None):
                 fatal = "start failed"
                 raise SystemExit(0)
 
+            # Round 4 (H1): /actuator/health can be UP before the ApplicationRunner
+            # finished seeding — wait for both seeders' startup log line first.
+            seeded = _wait_seed_logs(repo, 20261226, 90)
+            checks.check("lifecycle: both seeders logged seed 20261226 before the functional checks "
+                         "(seeding completed)", seeded,
+                         "seed log line for seed 20261226 not found within 90s")
+
         # ---------------- functional ----------------------------------------
         print("\n=== functional / contract checks (HTTP via gateway) ===")
         snap = check_catalog(checks, golden, {"snap": None})
@@ -2699,7 +2950,7 @@ def main(argv=None):
     functional_pass = failed == 0
     perf_pass = bool(perf and perf.get("pass"))
     fresh_pass = fresh is None or bool(fresh.get("pass"))
-    overall = (fatal is None and functional_pass and (args.no_perf or perf_pass) and fresh_pass)
+    overall = (acceptance and fatal is None and functional_pass and perf_pass and fresh_pass)
     report.update({
         "checks": checks.items,
         "checks_summary": {"total": len(checks.items), "passed": passed, "failed": failed,
@@ -2732,11 +2983,17 @@ def main(argv=None):
         print("fresh-seed phase: skipped (--no-fresh-seed)")
     elif args.use_running:
         print("fresh-seed phase: skipped (--use-running)")
-    print("RESULT: %s%s" % ("PASS" if overall else "FAIL", (" — " + fatal) if fatal else ""))
+    print("RESULT: %s%s%s" % ("PASS" if overall else "FAIL", (" — " + fatal) if fatal else "",
+                               "" if acceptance else " — NOT AN ACCEPTANCE RUN (%s)"
+                               % ", ".join(acceptance_violations)))
+    print("acceptance: %s%s" % ("YES — full default protocol" if acceptance else "NO",
+                                 "" if acceptance else " (exit code 2)"))
     print("=" * 72)
 
     if args.json_out:
         write_report(args.json_out, report)
+    if not acceptance:
+        return 2
     return 0 if overall else 1
 
 

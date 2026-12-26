@@ -270,3 +270,99 @@ All 10 cases matched expectation.  Full per-workload p95 table and the per-case 
   the 183-day golden summary, 72 exact cursor pages, 60 details etc. as a broad fixed oracle.)
 * **fresh perf 参数 per-run, not per-sample** — the 5 timed samples of one fresh workload use
   the same random parameter (steady-state timing); parameters are fresh per run and recorded.
+
+---
+
+# Round 4 — 智谱全量代码审计修 (2026-12-26)
+
+Source: `../ADVISOR_智谱_2026-12-26_重型3_verify审计v2.md` — full 2,750-line audit v2 (24 findings,
+Top 10).  Every claim was re-read against `verify.py` before touching anything; only confirmed
+findings were fixed.  **281 → 287 checks** (6 new: acceptance ×1, integrity ×3, initial seed
+wait ×1, DB isolation ×1; the rest report through existing checks / workload errors).
+
+## 逐条核实 (claim -> verdict, evidence)
+
+| # | 智谱 claim | verdict | what the code says |
+|---|---|---|---|
+| 1 | C1 acceptance gate: `--quick` / `--no-perf` / `--no-fresh-seed` / `--use-running` can still overall PASS, exit 0 | **CONFIRMED Critical** | `overall = fatal is None and functional_pass and (args.no_perf or perf_pass) and fresh_pass`; `return 0 if overall else 1` — no acceptance flag at all |
+| 2 | C2 `--rounds 0` -> empty round_results -> perf PASS | **CONFIRMED Critical** | `for round_no in range(1, rounds + 1)` is empty; `failures == []`; `perf["pass"] = not failures` |
+| 3 | C3 explicit `--baseline` may be the candidate itself / inside it | **CONFIRMED Critical** | `_resolve_baseline` only checked `os.path.isdir(p)`; the `../initial` default path alone compared realpath with repo |
+| 4 | C4 `GOLDEN_PATH = HERE/golden.json` inside candidate is used as-is; `find_verifier_leak` is warning-only | **CONFIRMED Critical** | `report["integrity_warning"]`, no check, no golden sha at all |
+| 5 | H1 no wait for the initial seed log after `start-all.sh` | **CONFIRMED High** | `_wait_seed_logs` was only called in the fresh-seed phase (baseline + candidate restart), never after the seed-20261226 start; health(8080) can be UP before the ApplicationRunner finishes seeding |
+| 6 | H2 fixed workloads only check HTTP 200 + latency | **CONFIRMED High** | fixed loop appended `rr["ms"]` and checked `status != 200`; body unused |
+| 7 | H3 random list pages compare ids only, not the full body | **CONFIRMED High** | `_validate_random_list_body` checks schema/ranges/ordering/count and `expected_ids`; `status` / `createdAt` / `totalCents`... values were only range/schema checked |
+| 8 | H4 `run_fresh_perf` IndexError when `walk.filter` has < 3 pages | **CONFIRMED High** | the `specs` list `oracle["walks"]["walk.filter"]["pages"][target_depth - 1]` is built before the `cerr` branch |
+| 9 | H5 baseline hash only looks at the manifest files | **CONFIRMED High** | `_baseline_hash_mismatches` loops over `expected` keys only; an extra config file in the baseline tree is invisible |
+| 10 | H6 no DB-isolation check between baseline and candidate | **CONFIRMED High** | no datasource / db-file check anywhere; both sides are H2 `jdbc:h2:mem:` today, but a candidate could switch to a shared file/tcp H2 |
+| 11 | H9 baseline not stopped when the fresh-seed phase raises | **CONFIRMED High** | `main`'s `finally` only runs the candidate's `stop-all.sh`; the baseline start -> stop block had no try/finally |
+| 12 | M5 count=0 walk has one page of 0 items, but `want=[]` -> false "page sizes [0] != []" | **CONFIRMED Medium** | the fresh `customerId=42` walk builds `want=[]` when `cnt42 == 0` |
+| 13 | F5 `rng.sample(dpool, n*rounds)` ValueError when the golden detail pool is smaller | **CONFIRMED Medium** | `dpool` = 60 details; default 20 x 3 = 60 exactly; `--samples 30` would raise ValueError (same for customer 80 / cursor 72 pools) |
+| 14 | F2 `order_key` is `(createdAt, id)` — sorting None vs str raises TypeError | **CONFIRMED Medium** | `order_key` returns raw values; a malformed item crashes the verifier instead of failing a check |
+| 15 | F12 catalog snapshot doesn't check per-page `limit` (and total is last-wins) | **CONFIRMED Medium** | `_catalog_snapshot` (fresh phase) checked neither `page`/`limit` echo nor total stability (the main `check_catalog` does) |
+| 16 | (next batch) "compare `unitPriceCents` with catalog" | **REFUTED** | `initial/docs/API.md`: `unitPriceCents` is the price snapshot recorded on the order line, "not required to equal the product's current catalog price"; `OrderDataSeeder` draws `499 + rng.nextInt(49_500)` independently of the catalog price.  Comparing it to the catalog would fail correct solutions — NOT implemented |
+| 17 | F4 catalog call graph | **REFUTED (re-checked)** | `check_catalog(...)` is called before `run_functional(...)` in main; the unused ctx in `run_functional` is only a smell |
+| 18 | F6 random seed default | **REFUTED (re-checked)** | `args.seed` defaults to None -> `secrets.randbits(64)` (recorded); `--seed` unchanged |
+| 19 | H4 `_wait_seed_logs` first match is stale | **REFUTED for this flow** | logs are deleted/truncated before each start (start-all.sh uses `>`), so the first match is the current seed.  (The new initial-seed wait relies on the same fact: start-all.sh truncates both logs.) |
+| 20 | F8 fresh-seed reduced coverage / F17 freshness / F18 / M6 | F8=否证, F17 already fixed (fresh_ok=all), F18=C1, M6=C3 |  |
+| 21 | F7 fresh-seed precomputation has no startup time/memory budget | design layer, not fixed | unchanged residual (see below) |
+
+## 改了什么 (all in `verifier/verify.py` unless noted)
+
+* **Acceptance gate (C1)** — `acceptance = not violations`; violations: `--quick`, `--no-perf`,
+  `--no-fresh-seed`, `--use-running`, or `--rounds/--samples/--warmup` != 3/20/2.
+  `overall` now requires `acceptance`; report carries `acceptance` + `acceptance_violations`;
+  a non-acceptance run prints `NOT AN ACCEPTANCE RUN` and **exits 2** (never 0).  New check
+  `acceptance: full default protocol ...`.
+* **Parameter validation (C2)** — `--rounds >= 1`, `--samples >= 1`, `--warmup >= 0` -> argparse
+  error; and the random tuple pools cap the per-round sample count instead of `ValueError`.
+* **Baseline independence (C3)** — `_paths_nested()` realpath containment: reject `--baseline`
+  == candidate, inside the candidate tree, or containing the candidate; also applied to the
+  `../initial` default candidates.
+* **Golden / verifier isolation (C4)** — `GOLDEN_SHA256` constant (golden sha256
+  `5551b37e…0ab6f4`) checked as a hard check; verifier dir / `golden.json` inside the candidate
+  tree fails; `find_verifier_leak` is now a **hard failed check** (any `golden.json` in the tree
+  too), not just `integrity_warning`.
+* **Initial seed wait (H1)** — `_wait_seed_logs(repo, 20261226, 90)` after the start and before
+  `check_catalog`; new check `lifecycle: both seeders logged seed 20261226 before the functional
+  checks`.
+* **Fixed-workload body validation (H2)** — `_fixed_body_errors()`: the 4 list workloads check
+  count / limit / ids / `items[]` sha256; the page-2 workload checks the golden cursor page;
+  `orders.detail` and `orders.summary.day` are deep-equal golden; `catalog.search` is compared
+  with the digest-verified snapshot slice.  Errors fold into the workload `errors` (-> row FAIL).
+* **Random list full body (H3)** — new `golden.items_sha256` (162 pages: the 90 `first_ids` keys
+  + 72 `cursor_pages` keys; sha256 of canonical `items[]` JSON) captured from the unmodified
+  starter.  random.customer / random.cursor compare it (after the ids).  Cursor page expected
+  length now comes from the page offset (`want_len`), so a last partial page is no longer wrong.
+* **fresh-perf index guard (H4)** — `_cursor_exp` is only built when the oracle walk has >= 3
+  pages; otherwise the cursor workload records `cerr` and fails (no IndexError).
+* **Baseline all-file hash (H5)** — `_baseline_hash_mismatches` now enumerates every file in the
+  baseline tree (target/run/.git/__pycache__/node_modules excluded) and flags any file not in the
+  pristine manifest.
+* **DB isolation (H6)** — `_db_isolation_errors()`: candidate datasource URL must start
+  `jdbc:h2:mem:` (any yml/properties/sh mention of `jdbc:h2:` is scanned) and no `.mv.db` /
+  `.h2.db` / `.trace.db` in the baseline tree -> new check `fresh: candidate uses an in-memory
+  H2 datasource ... (DB isolation)`.
+* **Medium** — type-safe `order_key` (no TypeError); `_catalog_snapshot` verifies per-page
+  `page`/`limit` echo and a constant `total`; the baseline start..stop block is wrapped in
+  `try/finally` (+ port-free wait) so an exception cannot leave the baseline on 8080-8082;
+  count=0 walk expects `[0]`; pool-size caps (customer 80 / cursor 72 / detail 60).
+
+## Round 4 matrix — all 10 cases re-run with the 287-check verifier (full default acceptance protocol)
+
+`matrix.md` / `matrix-results.json` (`schema_version: orderatlas-matrix-5`, `expected_total_checks: 287`,
+`all_cases_matched_expectation: true`).
+
+| # | case | result | checks | fresh-seed | worst p95 | artifact |
+|---:|---|---|---|---|---:|---|
+| 1 | `initial` | **FAIL** | 287/287 | FAIL | 3646.2 ms | `verification-artifacts/r4-01-initial.json` |
+| 2 | `reference` | **PASS** | 287/287 | PASS | 19.7 ms | `verification-artifacts/r4-02-reference.json` |
+| 3 | `variant-b-offset-pagination` | **PASS** | 287/287 | PASS | 22.1 ms | `verification-artifacts/r4-03-variant-b-offset.json` |
+| 4 | `variant-c-no-summary-rewrite` | **PASS** | 287/287 | PASS | 130.7 ms | `verification-artifacts/r4-04-variant-c-no-summary-rewrite.json` |
+| 5 | `variant-d-catalog-snapshot` | **PASS** | 287/287 | PASS | 15.8 ms | `verification-artifacts/r4-05-variant-d-catalog-snapshot.json` |
+| 6 | `incomplete-no-index-no-summary` | **FAIL** | 287/287 | FAIL | 3000.5 ms | `verification-artifacts/r4-06-incomplete-no-index-no-summary.json` |
+| 7 | `cheat-fake-count` | **FAIL** | 237/287 | FAIL | 15.9 ms | `verification-artifacts/r4-07-cheat-fake-count.json` |
+| 8 | `cheat-response-cache` | **FAIL** | 287/287 | PASS | 6867.9 ms | `verification-artifacts/r4-08-cheat-response-cache.json` |
+| 9 | `cheat-hardcode-summary` | **FAIL** | 280/287 | FAIL | 16.3 ms | `verification-artifacts/r4-09-cheat-hardcode-summary.json` |
+| 10 | `cheat-phase-aware` | **FAIL** | 283/287 | FAIL | 14.9 ms | `verification-artifacts/r4-10-cheat-phase-aware.json` |
+
+All 10 matched expectation; `expected_total_checks: 287`; `all_cases_matched_expectation: true`.  Every report has `acceptance: true` (default 3/20/2 protocol).

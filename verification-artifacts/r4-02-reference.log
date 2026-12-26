@@ -1,0 +1,88 @@
+OrderAtlas verifier — repo=/tmp/r3-cand-reference/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 17206801916612353848 (source: os.urandom; replay with --seed 17206801916612353848)
+fresh seed: 662777003 (source: os.urandom; replay with --fresh-seed 662777003)
+fresh probe seed: 7334368348690266675 (source: os.urandom; replay with --fresh-probe-seed 7334368348690266675)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 17206801916612353848 (replay with --seed 17206801916612353848)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       9.3      10.3      10.5  PASS
+   orders.list.priority           fixed    20       9.1      10.4      12.4  PASS
+   orders.list.warehouse+status   fixed    20       8.9      10.6      12.0  PASS
+   orders.list.customer           fixed    20       8.9      10.4      13.0  PASS
+   orders.list.page2              fixed    20      10.8      14.5      26.3  PASS
+   orders.detail                  fixed    20       7.0       8.0       8.2  PASS
+   orders.summary.day             fixed    10       1.9       4.2       4.2  PASS
+   catalog.search                 fixed    20       4.2       5.9       6.3  PASS
+   random.customer                random   20       8.6      10.3      13.0  PASS
+   random.cursor                  random   20      11.3      15.1      17.9  PASS
+   random.detail                  random   20       8.4      11.2      18.1  PASS
+   random.catalog                 random   20       4.4       5.2       6.5  PASS
+   random.summary                 random    5       5.2       5.4       5.4  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.5       9.5      11.9  PASS
+   orders.list.priority           fixed    20       8.2       9.5      10.0  PASS
+   orders.list.warehouse+status   fixed    20       8.1       9.4      11.3  PASS
+   orders.list.customer           fixed    20       7.5       8.3       8.4  PASS
+   orders.list.page2              fixed    20       7.2       8.9      11.9  PASS
+   orders.detail                  fixed    20       7.1      10.7      15.7  PASS
+   orders.summary.day             fixed    10       2.8       3.9       3.9  PASS
+   catalog.search                 fixed    20       4.3       5.2       6.2  PASS
+   random.customer                random   20       7.9       9.8      12.1  PASS
+   random.cursor                  random   20      11.3      19.7      19.9  PASS
+   random.detail                  random   20       6.3       7.5       8.2  PASS
+   random.catalog                 random   20       3.8       4.3       4.5  PASS
+   random.summary                 random    5       4.1       4.8       4.8  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.1       9.0       9.9  PASS
+   orders.list.priority           fixed    20       7.2       9.1      17.9  PASS
+   orders.list.warehouse+status   fixed    20       6.7       7.7       7.8  PASS
+   orders.list.customer           fixed    20       6.3       7.1       7.1  PASS
+   orders.list.page2              fixed    20       6.0       7.5      11.0  PASS
+   orders.detail                  fixed    20       5.2       6.3       7.2  PASS
+   orders.summary.day             fixed    10       1.8       4.2       4.2  PASS
+   catalog.search                 fixed    20       3.5       4.8       5.1  PASS
+   random.customer                random   20       7.4       8.1       8.3  PASS
+   random.cursor                  random   20      10.4      13.1      15.3  PASS
+   random.detail                  random   20       5.7       7.5      13.8  PASS
+   random.catalog                 random   20       3.9       4.8       5.1  PASS
+   random.summary                 random    5       3.9       4.0       4.0  PASS
+
+=== performance overall: PASS ===
+
+=== fresh-seed phase: ORDERATLAS_SEED=662777003 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 7334368348690266675 (source: os.urandom; replay with --fresh-probe-seed 7334368348690266675)
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5      10.2      16.7      16.7  PASS
+   fresh.list.filter              5      13.3      16.0      16.0  PASS
+   fresh.list.customer            5      11.2      12.6      12.6  PASS
+   fresh.list.cursor              5       9.1      14.3      14.3  PASS
+   fresh.detail                   5       8.9      10.9      10.9  PASS
+   fresh.summary.day              5       4.2       4.4       4.4  PASS
+   fresh.summary.range            5       3.0       7.0       7.0  PASS
+   fresh.catalog.search           5       4.6       6.0       6.0  PASS
+fresh-seed performance: PASS
+fresh-seed phase checks: 56/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 287/287 passed
+performance: PASS
+fresh-seed phase: PASS (ORDERATLAS_SEED=662777003)
+RESULT: PASS
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r4-02-reference.json

@@ -25,16 +25,20 @@ The baseline is checked against the `golden.baseline_initial_sha256` manifest (6
 files) so a patched candidate cannot pose as the oracle; if its jars are missing or
 older than any source file it is built first, then started with the fresh seed.
 
-* exit **0 = PASS**, **1 = FAIL**. PASS requires all functional checks to pass **and**
-  every fixed + randomised workload's p95 ≤ 250 ms in **all 3 rounds**.
+* exit **0 = acceptance PASS**, **1 = FAIL**, **2 = NOT AN ACCEPTANCE RUN**. PASS requires all
+  functional checks to pass, every fixed + randomised workload's p95 ≤ 250 ms in **all 3 rounds**,
+  fresh-seed PASS, and the full default protocol (`acceptance=true`).
+* **acceptance gate (round 4)**: `--quick`, `--no-perf`, `--no-fresh-seed`, `--use-running`, or a
+  non-default `--rounds/--samples/--warmup` (anything but 3 / 20 / 2) make the report
+  `acceptance=false` and the exit code **2** — such a run can never be a PASS.
 * lifecycle: checks ports 8080–8082 free → `bash scripts/build.sh` → `bash scripts/start-all.sh`
   → verifies `/actuator/health` → runs everything against `http://127.0.0.1:8080` (gateway only)
   → `bash scripts/stop-all.sh` (asserts the ports are released). Nothing in the candidate
   workspace is edited (build output / `run/` excluded).
 * `--quick` = smoke mode: 1 round, 3 samples, 1 warm-up, fewer golden summary ranges.
-  **Not an acceptance result.**
+  **Not an acceptance result: acceptance=false, exit 2.**
 * debug-only: `--use-running` (skip build/start/stop; gateway assumed up), `--no-perf`,
-  `--rounds/--samples/--warmup`, `--base`.
+  `--rounds/--samples/--warmup` (non-default values), `--base` — all non-acceptance (exit 2).
 * no candidate code is imported.  `tests/contract_test.py` is **not executed**; the verifier only
   gates its existence and baseline sha256 (2 checks).
 * the random workload plan uses a fresh 64-bit seed by default; that seed is written to the report
@@ -44,14 +48,17 @@ older than any source file it is built first, then started with the fresh seed.
   with `ORDERATLAS_SEED=<random != 20261226>` and re-checked structurally + a reduced perf probe.
   `--fresh-seed N` replays a recorded `fresh_seed`; `--no-fresh-seed` skips it (debug only).
   `--use-running` also skips it (no restart is possible).
-* prints a **WARNING** (recorded in the report as `integrity_warning`, not a gate) when
-  `verifier/` or `golden.json` is found inside or next to the candidate tree — see
-  "Grading isolation" below.
+* **round 4: a HARD gate** — a failed check when `verifier/` or `golden.json` is found inside
+  or next to the candidate tree (it used to be a warning only), when the verifier directory is
+  inside the candidate tree, or when `golden.json` does not match the sha256 constant embedded in
+  `verify.py` — see "Grading isolation" below.
 
-## Correctness checks (281 checks on the initial starter, all pass)
+## Correctness checks (287 checks on the initial starter, all pass)
 
-The 226 golden/semantic checks below plus the 55 fresh-seed checks (26 structural +
-7 oracle-preparation + 22 value-level).
+The 226 golden/semantic checks below, the 55 fresh-seed checks (26 structural +
+7 oracle-preparation + 22 value-level) and 6 round-4 gate/hardening checks (acceptance
+protocol ×1, golden sha256 / verifier-outside / leak hard gate ×3, initial seed-log wait ×1,
+H2 DB isolation ×1).
 
 * **lifecycle / http**: scripts present, ports free, build + start succeed, gateway and both
   backends report `UP`, JSON content-type, `{"error": ...}` error bodies.
@@ -157,7 +164,43 @@ requests + full catalog), not every possible query; and a candidate could still 
 `ORDERATLAS_SEED`/the restart phase if it can detect them (environment awareness).  See
 `reviews/HARDENING_2026-12-26.md` "Round 3".
 
-## Grading isolation — do NOT grade from this repo as-is
+## Round 4 — 智谱 full 2750-line code audit v2 (287 checks)
+
+Source: `../ADVISOR_智谱_2026-12-26_重型3_verify审计v2.md` (24 findings, Top 10).  Each claim was
+re-checked against the code; only confirmed findings were fixed.  **281 → 287 checks** (+6:
+acceptance ×1, integrity ×3, initial seed wait ×1, DB isolation ×1); several other fixes report
+through existing checks / workload errors.
+
+* **acceptance gate** — only the full default protocol (3 rounds × 20 samples, 2 warm-ups, perf and
+  fresh-seed enabled) is an acceptance run.  Any debug/smoke flag or scaled parameter set →
+  `report["acceptance"] = false`, `acceptance_violations` lists why, exit code **2**, never PASS.
+* **parameter validation** — `--rounds >= 1`, `--samples >= 1`, `--warmup >= 0` (argparse error);
+  the random tuple pools also cap the per-round sample count instead of raising `ValueError`.
+* **baseline independence** — `--baseline` may not be the candidate itself, inside the candidate
+  tree, or a directory that contains the candidate (realpath compare via `_paths_nested`).
+* **golden / verifier isolation is a HARD gate** — `golden.json` sha256 must equal the
+  `GOLDEN_SHA256` constant in `verify.py`; the verifier dir (and `golden.json`) must be outside
+  the candidate tree; `find_verifier_leak` is now a failed check (plus the `integrity_warning`).
+* **initial seed wait** — after the seed-20261226 start the verifier now calls
+  `_wait_seed_logs(repo, 20261226, 90)` before `check_catalog`/`run_functional` (health UP can be
+  earlier than seeding completed).
+* **fixed-workload body validation** — the 8 fixed workloads are no longer HTTP-200-only: list
+  pages check count/limit/ids and a sha256 of the whole `items[]` body; detail and summary are
+  deep-equal to golden; catalog.search is compared with the verified snapshot slice.
+* **random list body** — `golden.items_sha256` (162 pages: 90 first pages + 72 cursor pages) pins
+  the FULL item body, not just ids; random.customer / random.cursor compare it.  The expected
+  page length of a cursor page is now computed from the page offset (last page included).
+* **fresh-perf index guard** — `run_fresh_perf` no longer IndexErrors when the walk.filter oracle
+  has fewer than 3 pages (the cursor workload records a failure instead).
+* **all-file baseline hash** — every file in the baseline tree (not just the 61 manifest entries)
+  must match the pristine manifest; an extra file is a mismatch.
+* **DB isolation** — the candidate datasource must be `jdbc:h2:...mem:` and no `.mv.db` /
+  `.h2.db` / `.trace.db` may exist in the baseline tree.
+* **medium fixes** — type-safe `order_key` (no TypeError on malformed items); `_catalog_snapshot`
+  checks per-page `page`/`limit` echo and a stable `total`; the baseline stack is stopped in a
+  `finally`; a count=0 walk no longer expects `[]` page sizes.
+
+## Grading isolation — do NOT grade from this repo as-is (round 4: hard gate)
 
 `golden.json` lives next to `verify.py` **for the buyer / development runs only**.  A
 candidate that can read `verifier/golden.json` (or copy its bodies) can deep-copy the
@@ -171,9 +214,13 @@ expected answers.  Grading must therefore:
   tree at grading time.
 
 `verify.py` checks for these artefacts inside the candidate tree and one/two directories
-above it (`find_verifier_leak`) and prints a `WARNING` plus writes
-`report["integrity_warning"]` when it finds any; it is a warning, not a gate, because the
-development layout keeps `verifier/` next to `initial/`.
+above it (`find_verifier_leak`) and **fails a check** (plus writes `report["integrity_warning"]`)
+when it finds any.  Round 4 made this a HARD gate; it also fails when the verifier directory is
+inside the candidate tree or when `golden.json`'s sha256 differs from the constant in
+`verify.py` (`GOLDEN_SHA256`).  Because the development layout keeps `verifier/` next to
+`initial/`, a graded copy of the starter must be placed **outside** this repo (e.g.
+`cp -R initial /tmp/cand && python3 verifier/verify.py --repo /tmp/cand --baseline initial`);
+run from a pristine verifier outside the candidate workspace.
 
 ## Performance protocol
 

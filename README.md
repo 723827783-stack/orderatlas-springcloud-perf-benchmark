@@ -90,11 +90,11 @@ contract (the verifier checks them).
   correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
   `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
   + initial measurements (`verification-artifacts/`).
-* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**281 checks** after the 2026-12-26
+* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**287 checks** after the 2026-12-26
   reviews: 226 golden/semantic checks + 55 fresh-seed checks = 26 structural + 7 oracle-prep +
-  22 value-level; 183-day golden summary oracle, exact cursor-page ids, visible-test sha gate,
-  recorded `--seed`, fresh-seed phase with a value oracle), `variants/`, `matrix.md` /
-  `matrix-results.json`, `verification-log.txt`.
+  22 value-level + 6 round-4 gate/hardening checks; 183-day golden summary oracle, exact
+  cursor-page ids, visible-test sha gate, recorded `--seed`, fresh-seed phase with a value
+  oracle), `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
 * **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **252/252** + all 3
   perf rounds PASS + fresh-seed PASS, plus 3 further correct variants (PASS), 1 incomplete and
   3 cheat variants (FAIL, including `cheat_hardcode_summary` that the pre-hardening verifier
@@ -110,6 +110,16 @@ contract (the verifier checks them).
   every timed response against that oracle.  **252 → 281 checks.**  New negative control
   `variants/cheat_phase_aware.patch` (seed-conditional summary error) **PASSed** the round-2
   verifier 252/252 but **FAILs** round 3 at 277/281.  See `reviews/HARDENING_2026-12-26.md` § Round 3.
+* **Round 4 hardening (智谱 全量代码审计 v2 — verify.py 2750 行)** — acceptance gate: only the full
+  default protocol (3 rounds × 20 samples, 2 warm-ups, perf + fresh-seed on) is an acceptance
+  run; any debug/smoke flag or scaled parameter set gives `acceptance=false` and **exit code 2**,
+  never a PASS.  Also: `--rounds>=1 / --samples>=1 / --warmup>=0`; `--baseline` must be independent
+  of the candidate (reject candidate itself / inside it / containing it); golden sha256 constant +
+  verifier-outside-candidate + verifier/golden leak are **HARD** gates (no longer warning-only);
+  wait for the initial seed logs (seed 20261226) before the functional checks; fixed-workload
+  bodies and random list item bodies are value-validated (`golden.items_sha256`, 162 pages);
+  all-file baseline hash; H2 DB isolation check; fresh-perf index guard.  **281 → 287 checks.**
+  See `reviews/HARDENING_2026-12-26.md` § Round 4.
 * **Round 2 hardening (智谱复审)** — closes the "finite parameter space precomputed" hole:
   after the golden run the verifier restarts the candidate with a fresh random
   `ORDERATLAS_SEED` (≠ 20261226), waits for the seed log, then runs 26 structural / consistency
@@ -125,13 +135,13 @@ contract (the verifier checks them).
   and a `variants/README.md` section showing b/c/d use different algorithm routes. No verifier /
   golden / solution changes.
 * **Final packaging** — [`BUYER_START_HERE.md`](BUYER_START_HERE.md) (5 criteria → evidence),
-  [`source-manifest.json`](source-manifest.json) (89 files, SHA-256) and
+  [`source-manifest.json`](source-manifest.json) (90 files, SHA-256) and
   [`verify_sources.py`](verify_sources.py) (`python3 verify_sources.py` → OK).
 
 ## Integrity check
 
 ```bash
-python3 verify_sources.py     # 89 files SHA-256 match, MIT license, secret scan 0 findings
+python3 verify_sources.py     # 90 files SHA-256 match, MIT license, secret scan 0 findings
 ```
 
 Hashes cover every authored file; generated evidence, Maven `target/` and

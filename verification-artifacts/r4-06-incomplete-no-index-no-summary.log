@@ -1,0 +1,96 @@
+OrderAtlas verifier — repo=/tmp/r3-cand-incomplete-no-index-no-summary/initial base=http://127.0.0.1:8080 quick=False acceptance=True
+random seed: 5450676737265635666 (source: os.urandom; replay with --seed 5450676737265635666)
+fresh seed: 1075617352 (source: os.urandom; replay with --fresh-seed 1075617352)
+fresh probe seed: 6576772770498320633 (source: os.urandom; replay with --fresh-probe-seed 6576772770498320633)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 5450676737265635666 (replay with --seed 5450676737265635666)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.3       8.4       8.5  PASS
+   orders.list.priority           fixed    20       6.6       7.6     132.4  PASS
+   orders.list.warehouse+status   fixed    20       6.3       8.8     133.3  PASS
+   orders.list.customer           fixed    20       6.1       8.0     136.7  PASS
+   orders.list.page2              fixed    20       6.1       7.1     133.2  PASS
+   orders.detail                  fixed    20       4.4       4.9       5.0  PASS
+   orders.summary.day             fixed    10    2691.1    3000.5    3000.5  FAIL
+   catalog.search                 fixed    20       2.6       3.0       3.3  PASS
+   random.customer                random   20     133.8     136.4     139.8  PASS
+   random.cursor                  random   20      61.4     129.4     130.7  PASS
+   random.detail                  random   20      18.0      19.1      19.4  PASS
+   random.catalog                 random   20       2.4       3.7       4.2  PASS
+   random.summary                 random    5    2647.3    2944.5    2944.5  FAIL
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       4.4       5.2     124.4  PASS
+   orders.list.priority           fixed    20       4.6       5.2       5.3  PASS
+   orders.list.warehouse+status   fixed    20       4.5       6.3     129.8  PASS
+   orders.list.customer           fixed    20       4.5       6.9     132.1  PASS
+   orders.list.page2              fixed    20       4.7       5.0     129.9  PASS
+   orders.detail                  fixed    20       3.2       4.8      17.3  PASS
+   orders.summary.day             fixed    10    2605.4    2667.0    2667.0  FAIL
+   catalog.search                 fixed    20       2.5       5.9       7.1  PASS
+   random.customer                random   20     129.9     131.4     132.8  PASS
+   random.cursor                  random   20      60.7     129.0     129.3  PASS
+   random.detail                  random   20      17.0      17.7      17.8  PASS
+   random.catalog                 random   20       2.1       3.8       3.8  PASS
+   random.summary                 random    5    2557.7    2734.7    2734.7  FAIL
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       4.2       7.0     128.3  PASS
+   orders.list.priority           fixed    20       3.9       4.4     126.8  PASS
+   orders.list.warehouse+status   fixed    20       3.9       4.7     128.5  PASS
+   orders.list.customer           fixed    20       3.6       4.3     128.8  PASS
+   orders.list.page2              fixed    20       3.7       4.3       4.5  PASS
+   orders.detail                  fixed    20       3.1       3.7      16.5  PASS
+   orders.summary.day             fixed    10    2613.8    2872.2    2872.2  FAIL
+   catalog.search                 fixed    20       1.9       2.1       2.6  PASS
+   random.customer                random   20     128.8     134.3     134.6  PASS
+   random.cursor                  random   20      59.3     126.7     127.5  PASS
+   random.detail                  random   20      16.4      16.8      18.0  PASS
+   random.catalog                 random   20       2.0       3.1       4.0  PASS
+   random.summary                 random    5    2594.8    2754.5    2754.5  FAIL
+
+=== performance overall: FAIL ===
+  - round 1 / orders.summary.day: p95 3000.46 ms
+  - round 1 / random.summary: p95 2944.54 ms
+  - round 2 / orders.summary.day: p95 2666.97 ms
+  - round 2 / random.summary: p95 2734.74 ms
+  - round 3 / orders.summary.day: p95 2872.19 ms
+  - round 3 / random.summary: p95 2754.53 ms
+
+=== fresh-seed phase: ORDERATLAS_SEED=1075617352 — VALUE oracle vs unmodified initial + structural/perf ===
+    (unmodified initial is restarted with the same seed; its responses are the expected values;
+     the candidate is then restarted with the same seed and deep-equal compared)
+    fresh probe seed: 6576772770498320633 (source: os.urandom; replay with --fresh-probe-seed 6576772770498320633)
+
+=== fresh-seed performance: randomised params, 1 round x 5 samples, 1 warm-up, budget p95 <= 250 ms ===
+    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle
+   workload                       n    p50 ms    p95 ms    max ms  result
+   fresh.list.default             5       8.4       9.4       9.4  PASS
+   fresh.list.filter              5       7.5       7.8       7.8  PASS
+   fresh.list.customer            5       7.1       7.9       7.9  PASS
+   fresh.list.cursor              5       6.6       7.2       7.2  PASS
+   fresh.detail                   5       5.7       6.0       6.0  PASS
+   fresh.summary.day              5    2822.7    3020.6    3020.6  FAIL
+   fresh.summary.range            5    6679.6    7343.0    7343.0  FAIL
+   fresh.catalog.search           5       6.1       6.6       6.6  PASS
+fresh-seed performance: FAIL
+  - fresh / fresh.summary.day: p95 3020.61 ms
+  - fresh / fresh.summary.range: p95 7343.03 ms
+fresh-seed phase checks: 56/56 passed (structural + value oracle)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 287/287 passed
+performance: FAIL
+fresh-seed phase: FAIL (ORDERATLAS_SEED=1075617352, see FRESH-SEED failures)
+RESULT: FAIL
+acceptance: YES — full default protocol
+========================================================================
+report written to /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/verification-artifacts/r4-06-incomplete-no-index-no-summary.json
