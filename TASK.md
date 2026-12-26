@@ -71,6 +71,9 @@ GET /api/catalog/products?category=electronics&limit=20
 
 种子数据规模与 seed 是验收的一部分：**不要修改**（verifier 会核对 72,000 / 287,899 / 210,663 /
 1,200 / 2,400 与 seed 20261226）。
+其中可直接从 API 核对的有：全量 `count` = 72,000、按 status 的 count 之和 = 72,000、
+catalog `total` = 2,400、12 个分类各 200。`287,899` / `210,663` / `1,200` 三个数需由 verifier
+检查源码常量（或初始启动日志）来确认。
 
 ## 症状（starter 实测）
 
