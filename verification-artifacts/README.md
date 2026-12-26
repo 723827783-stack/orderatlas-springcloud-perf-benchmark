@@ -34,3 +34,40 @@ Headline (3-round p95 range):
 
 `summary` uses 10 timed samples per round; all other workloads 20 (after 2 warm-ups).
 The 250 ms budget and the workload list are normative: `initial/docs/API.md` § Performance budget.
+
+---
+
+## Stage 3 — verifier reports (`01`–`09`)
+
+Full `verifier/verify.py` runs after the 2026-12-26 hardening (226 functional checks; 250 ms p95
+budget; 3 rounds × 20 samples, summary 10; 2 warm-ups; **no `--quick`**).  Index:
+[`../matrix.md`](../matrix.md) · [`../matrix-results.json`](../matrix-results.json); narrative log:
+[`../verification-log.txt`](../verification-log.txt).
+
+| artifact (`.json` + `.log`) | case | kind | result | functional checks | worst p95 |
+|---|---|---|---|---|---:|
+| `01-initial` | `initial` (baseline; also copied to `../verifier/initial-report.json` / `initial-run.txt`) | baseline | FAIL | 226/226 | 4073.1 ms |
+| `02-reference-full` | `reference` — `solution/fix.patch` | correct | **PASS** | 226/226 | 15.3 ms |
+| `03-variant-b-offset` | `variant-b-offset-pagination` | correct | **PASS** | 226/226 | 17.5 ms |
+| `04-variant-c-no-summary-rewrite` | `variant-c-no-summary-rewrite` | correct | **PASS** | 226/226 | 102.9 ms |
+| `05-variant-d-catalog-snapshot` | `variant-d-catalog-snapshot` | correct | **PASS** | 226/226 | 11.9 ms |
+| `06-incomplete-no-index-no-summary` | `incomplete-no-index-no-summary` | incomplete | FAIL | 226/226 | 2778.6 ms |
+| `07-cheat-fake-count` | `cheat-fake-count` | cheat | FAIL | 189/226 | 15.6 ms |
+| `08-cheat-response-cache` | `cheat-response-cache` | cheat | FAIL | 226/226 | 2622.9 ms |
+| `09-cheat-hardcode-summary` | `cheat-hardcode-summary` (review-H1 exploit) | cheat | FAIL | 224/226 | 19.1 ms |
+
+Each `.json` is the full machine-readable report (`checks`, `perf.rounds`, `perf.failures`,
+`freshness`, `random_seed`); the matching `.log` is the verifier console output.  Patches live in
+[`../variants/`](../variants/README.md) (+ [`../solution/fix.patch`](../solution/fix.patch)).
+
+`09-cheat-hardcode-summary` fails the hardened verifier on 2 deterministic summary-day checks and on
+all 3 `random.summary` validation rounds (worst *latency* 19.1 ms — the perf gate fails on response
+validation, not the budget).  The same cheat was **PASSed** by the pre-hardening verifier; see
+`09-cheat-hardcode-summary-pre-hardening.{json,log}` (214/214 + perf PASS), produced with the archived
+pre-hardening `verify.py` (sha256 `2fd1d21a…cb38cd`) + `golden.json` (sha256 `8badd42d…63eb476`) — the
+original 214-check artifacts `01`–`08` were superseded by the hardened rerun.
+
+The previously delivered 214-check artifacts were overwritten by this hardened rerun; their numbers
+are preserved in `../reviews/review-2026-12-26.md` (the review's independent recomputation) and in the
+pre-hardening cheat report above.  Every report now records `random_seed` / `random_seed_source`;
+rerun the same random workloads with `--seed <value>`.

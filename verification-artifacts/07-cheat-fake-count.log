@@ -1,0 +1,135 @@
+OrderAtlas verifier — repo=/tmp/harden-cheat-fake-src/initial base=http://127.0.0.1:8080 quick=False
+random seed: 2935643487309838045 (source: os.urandom; replay with --seed 2935643487309838045)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+  FAIL  seed: total order count is 72000 — 200 count=1
+  FAIL  seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+  FAIL  seed: status counts sum to 72000 — sum=5
+  FAIL  seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+  FAIL  seed: priority counts sum to 72000 — sum=3
+  FAIL  seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+  FAIL  seed: warehouse counts sum to 72000 — sum=4
+  FAIL  orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+  FAIL  orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+  FAIL  orders list: limit=50 -> 50 items, count 12977
+  FAIL  orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+  FAIL  orders filter [status=PENDING]: count == 8682 — 200 count=50
+  FAIL  orders filter [status=PICKING]: count == 12977 — 200 count=50
+  FAIL  orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+  FAIL  orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+  FAIL  orders filter [status=CANCELLED]: count == 3644 — 200 count=50
+  FAIL  orders filter [priority=NORMAL]: count == 50407 — 200 count=50
+  FAIL  orders filter [priority=HIGH]: count == 15786 — 200 count=50
+  FAIL  orders filter [priority=URGENT]: count == 5807 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST]: count == 25186 — 200 count=50
+  FAIL  orders filter [warehouse=WH-NORTH]: count == 12242 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH]: count == 16572 — 200 count=50
+  FAIL  orders filter [warehouse=WH-WEST]: count == 18000 — 200 count=50
+  FAIL  orders filter [customerId=42]: count == 72 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED]: count == 6368 — 200 count=50
+  FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: count == 533 — 200 count=50
+  FAIL  orders filter [warehouse=WH-NORTH&priority=HIGH]: count == 2658 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH&priority=NORMAL]: count == 11631 — 200 count=50
+  FAIL  orders filter [status=DELIVERED&priority=HIGH]: count == 6258 — 200 count=50
+  FAIL  orders filter [status=CANCELLED&priority=URGENT]: count == 314 — 200 count=50
+  FAIL  orders filter [warehouse=WH-SOUTH&status=PENDING]: count == 1989 — 200 count=50
+  FAIL  orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20) — {"count": 20, "items": [{"createdAt": "2026-11-30T23:59:18Z", "customer": {"id": 124, "name": "Custo…
+  FAIL  cursor walk [customerId=42 limit=50]: count stays 72 on every page — [50, 22]
+  FAIL  cursor walk [customerId=42 limit=7]: count stays 72 on every page — [7, 7, 7, 7, 7]
+  FAIL  cursor walk [random customerId=7]: complete (62 orders), no dups, ordered — collected=62 want=62
+  FAIL  cursor walk [random customerId=214]: complete (62 orders), no dups, ordered — collected=62 want=62
+  FAIL  cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: count stays 533 on every page — [7, 7, 7, 7, 7]
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 2935643487309838045 (replay with --seed 2935643487309838045)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       7.3       8.1       8.4  PASS
+   orders.list.priority           fixed    20       6.9       8.2       9.0  PASS
+   orders.list.warehouse+status   fixed    20       6.6       7.5      10.1  PASS
+   orders.list.customer           fixed    20       6.5       8.0       8.8  PASS
+   orders.list.page2              fixed    20       7.4       8.9      11.5  PASS
+   orders.detail                  fixed    20       5.6       6.4       6.4  PASS
+   orders.summary.day             fixed    10       1.2       3.4       3.4  PASS
+   catalog.search                 fixed    20       2.9       4.0       4.1  PASS
+   random.customer                random   20       6.4       7.1       7.8  FAIL
+       ! sample 1 validation: count 50 != expected 58
+       ! sample 2 validation: count 50 != expected 57
+   random.cursor                  random   20       9.7      11.3      11.9  FAIL
+       ! sample 1 validation: count 20 != expected 15786
+       ! sample 2 validation: count 10 != expected 12977
+   random.detail                  random   20       5.0       6.0       6.0  PASS
+   random.catalog                 random   20       2.6       3.2       4.4  PASS
+   random.summary                 random    5       3.3       4.7       4.7  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       5.7       6.6       7.0  PASS
+   orders.list.priority           fixed    20       6.0       8.1       8.4  PASS
+   orders.list.warehouse+status   fixed    20       5.7       7.7       8.8  PASS
+   orders.list.customer           fixed    20       5.7       6.5       6.9  PASS
+   orders.list.page2              fixed    20       5.4       6.3       9.7  PASS
+   orders.detail                  fixed    20       4.3       5.7       6.0  PASS
+   orders.summary.day             fixed    10       1.2       3.2       3.2  PASS
+   catalog.search                 fixed    20       2.2       3.0       3.7  PASS
+   random.customer                random   20       5.6       6.1       6.3  FAIL
+       ! sample 1 validation: count 50 != expected 65
+       ! sample 3 validation: count 50 != expected 58
+   random.cursor                  random   20      10.1      15.6      19.9  FAIL
+       ! sample 1 validation: count 50 != expected 5807
+       ! sample 2 validation: count 10 != expected 15786
+   random.detail                  random   20       4.5       5.2       5.2  PASS
+   random.catalog                 random   20       2.4       3.8       5.8  PASS
+   random.summary                 random    5       2.5       2.8       2.8  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       4.6       5.1       9.0  PASS
+   orders.list.priority           fixed    20       4.7       5.7       7.0  PASS
+   orders.list.warehouse+status   fixed    20       4.4       5.4       8.2  PASS
+   orders.list.customer           fixed    20       4.3       4.6       4.8  PASS
+   orders.list.page2              fixed    20       4.2       6.2       8.8  PASS
+   orders.detail                  fixed    20       3.5       3.9       4.0  PASS
+   orders.summary.day             fixed    10       0.8       2.9       2.9  PASS
+   catalog.search                 fixed    20       2.3       4.2       5.4  PASS
+   random.customer                random   20       5.6       6.6       7.9  FAIL
+       ! sample 1 validation: count 50 != expected 54
+       ! sample 2 validation: count 50 != expected 69
+   random.cursor                  random   20       8.6      14.4      17.5  FAIL
+       ! sample 1 validation: count 10 != expected 18000
+       ! sample 2 validation: count 50 != expected 25186
+   random.detail                  random   20       3.5       4.6       4.7  PASS
+   random.catalog                 random   20       2.1       2.7       3.8  PASS
+   random.summary                 random    5       2.6       2.6       2.6  PASS
+
+=== performance overall: FAIL ===
+  - round 1 / random.customer: p95 7.06 ms (sample 1 validation: count 50 != expected 58; sample 2 validation: count 50 != expected 57)
+  - round 1 / random.cursor: p95 11.35 ms (sample 1 validation: count 20 != expected 15786; sample 2 validation: count 10 != expected 12977)
+  - round 2 / random.customer: p95 6.11 ms (sample 1 validation: count 50 != expected 65; sample 3 validation: count 50 != expected 58)
+  - round 2 / random.cursor: p95 15.57 ms (sample 1 validation: count 50 != expected 5807; sample 2 validation: count 10 != expected 15786)
+  - round 3 / random.customer: p95 6.56 ms (sample 1 validation: count 50 != expected 54; sample 2 validation: count 50 != expected 69)
+  - round 3 / random.cursor: p95 14.45 ms (sample 1 validation: count 10 != expected 18000; sample 2 validation: count 50 != expected 25186)
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 189/226 passed  (37 failed)
+  - seed: total order count is 72000 — 200 count=1
+  - seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+  - seed: status counts sum to 72000 — sum=5
+  - seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+  - seed: priority counts sum to 72000 — sum=3
+  - seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+  - seed: warehouse counts sum to 72000 — sum=4
+  - orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+  - orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+  - orders list: limit=50 -> 50 items, count 12977
+  - orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+  - orders filter [status=PENDING]: count == 8682 — 200 count=50
+  - orders filter [status=PICKING]: count == 12977 — 200 count=50
+  - orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+  - orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+performance: FAIL
+RESULT: FAIL
+========================================================================
+report written to verification-artifacts/07-cheat-fake-count.json

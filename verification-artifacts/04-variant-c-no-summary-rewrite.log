@@ -1,0 +1,65 @@
+OrderAtlas verifier — repo=/tmp/harden-variant-c-no-summary-rewrite-src/initial base=http://127.0.0.1:8080 quick=False
+random seed: 1045719569987501503 (source: os.urandom; replay with --seed 1045719569987501503)
+[lifecycle] build: bash scripts/build.sh
+[lifecycle] start: bash scripts/start-all.sh
+
+=== functional / contract checks (HTTP via gateway) ===
+
+=== performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+random seed: 1045719569987501503 (replay with --seed 1045719569987501503)
+-- round 1/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       6.6       7.7       8.0  PASS
+   orders.list.priority           fixed    20       6.0       6.7       9.4  PASS
+   orders.list.warehouse+status   fixed    20       6.2       7.5       9.6  PASS
+   orders.list.customer           fixed    20       6.1       7.2       8.6  PASS
+   orders.list.page2              fixed    20       6.9       8.2      10.9  PASS
+   orders.detail                  fixed    20       4.7       5.5       5.9  PASS
+   orders.summary.day             fixed    10      64.4     102.9     102.9  PASS
+   catalog.search                 fixed    20       2.2       2.5       3.1  PASS
+   random.customer                random   20       6.1       6.9       6.9  PASS
+   random.cursor                  random   20       8.4      14.3      17.3  PASS
+   random.detail                  random   20       3.8       4.5       4.7  PASS
+   random.catalog                 random   20       2.1       2.3       2.6  PASS
+   random.summary                 random    5      70.2      87.0      87.0  PASS
+-- round 2/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       5.2       6.4       6.7  PASS
+   orders.list.priority           fixed    20       5.3       7.5       7.9  PASS
+   orders.list.warehouse+status   fixed    20       4.6       5.5       7.0  PASS
+   orders.list.customer           fixed    20       4.3       4.8       4.9  PASS
+   orders.list.page2              fixed    20       5.6       8.0       9.4  PASS
+   orders.detail                  fixed    20       3.9       4.9       5.4  PASS
+   orders.summary.day             fixed    10      48.0      64.2      64.2  PASS
+   catalog.search                 fixed    20       2.1       5.1       5.4  PASS
+   random.customer                random   20       4.3       5.2       5.2  PASS
+   random.cursor                  random   20       8.5      14.1      18.0  PASS
+   random.detail                  random   20       3.9       4.3       4.4  PASS
+   random.catalog                 random   20       2.2       3.3       3.5  PASS
+   random.summary                 random    5      50.2      62.4      62.4  PASS
+-- round 3/3
+   workload                       kind      n    p50 ms    p95 ms    max ms  result
+   orders.list.status             fixed    20       3.8       4.5       8.5  PASS
+   orders.list.priority           fixed    20       3.7       4.5       6.4  PASS
+   orders.list.warehouse+status   fixed    20       3.7       4.8       4.8  PASS
+   orders.list.customer           fixed    20       3.9       4.4       5.6  PASS
+   orders.list.page2              fixed    20       3.5       6.3       7.9  PASS
+   orders.detail                  fixed    20       2.8       3.8       7.0  PASS
+   orders.summary.day             fixed    10      42.9      50.9      50.9  PASS
+   catalog.search                 fixed    20       1.9       3.1       4.9  PASS
+   random.customer                random   20       4.4       5.5       5.8  PASS
+   random.cursor                  random   20       7.7      13.2      14.0  PASS
+   random.detail                  random   20       3.5       5.3       6.3  PASS
+   random.catalog                 random   20       2.2       3.4       3.5  PASS
+   random.summary                 random    5      45.5      53.9      53.9  PASS
+
+=== performance overall: PASS ===
+
+[lifecycle] stop: bash scripts/stop-all.sh
+
+========================================================================
+functional checks: 226/226 passed
+performance: PASS
+RESULT: PASS
+========================================================================
+report written to verification-artifacts/04-variant-c-no-summary-rewrite.json

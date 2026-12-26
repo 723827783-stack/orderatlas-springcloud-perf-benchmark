@@ -21,7 +21,10 @@ MIT licence, 100 % synthetic data.
 | Initial measurements (raw log + JSON) | [`verification-artifacts/initial-bench.txt`](verification-artifacts/initial-bench.txt) · [`initial-bench.json`](verification-artifacts/initial-bench.json) |
 | Initial contract-test log | [`verification-artifacts/initial-contract.txt`](verification-artifacts/initial-contract.txt) |
 | Provenance, licensing, design rationale | [`justification.md`](justification.md) · [`LICENSE`](LICENSE) |
-| Reference solution, independent verifier, pass/fail matrix, variants | **Phase 2** (not in this snapshot) |
+| Source manifest (SHA-256) + one-command integrity check | [`source-manifest.json`](source-manifest.json) · [`verify_sources.py`](verify_sources.py) |
+| Reference solution / independent verifier / matrix / variants | [`solution/`](solution/README.md) · [`verifier/`](verifier/README.md) · [`matrix.md`](matrix.md) · [`variants/`](variants/README.md) |
+| Matrix results (machine-readable) + full verification log | [`matrix-results.json`](matrix-results.json) · [`verification-log.txt`](verification-log.txt) |
+| **Buyer 2-minute summary — 5 acceptance criteria → evidence → reproduce** | [`BUYER_START_HERE.md`](BUYER_START_HERE.md) |
 
 ## Quick start
 
@@ -50,7 +53,7 @@ and deterministically seeded (`seed 20261226`) on every start.
 * **Performance** — p95 ≤ 250 ms on 8 fixed workloads + randomised workloads
   (fresh parameters per sample), 2 warm-ups, 20 samples (10 for summary), three
   independent rounds, measured through the gateway.
-* **Anti-cheat** (Phase 2 verifier) — the independent verifier is not the candidate's
+* **Anti-cheat** — the independent verifier is not the candidate's
   tests: deleting visible tests, hard-coding counts or skipping validation/filters FAIL.
 
 ## Initial measurements in one line
@@ -85,8 +88,26 @@ contract (the verifier checks them).
   correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
   `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
   + initial measurements (`verification-artifacts/`).
-* **Phase 2 (next)** — `solution/fix.patch`, independent `verifier/`, `variants/`,
-  `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+* **Phase 2** — `solution/fix.patch`, independent `verifier/` (226 checks after the 2026-12-26
+  review hardening: 183-day golden summary oracle, exact cursor-page ids, visible-test sha gate,
+  recorded `--seed`), `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+* **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **226/226** + all 3
+  perf rounds PASS, plus 3 further correct variants (PASS), 1 incomplete and 3 cheat variants
+  (FAIL, including the new `cheat_hardcode_summary` that the pre-hardening verifier passed);
+  see [`matrix.md`](matrix.md) and [`reviews/review-2026-12-26.md`](reviews/review-2026-12-26.md).
+* **Final packaging** — [`BUYER_START_HERE.md`](BUYER_START_HERE.md) (5 criteria → evidence),
+  [`source-manifest.json`](source-manifest.json) (86 files, SHA-256) and
+  [`verify_sources.py`](verify_sources.py) (`python3 verify_sources.py` → OK).
+
+## Integrity check
+
+```bash
+python3 verify_sources.py     # 86 files SHA-256 match, MIT license, secret scan 0 findings
+```
+
+Hashes cover every authored file; generated evidence, Maven `target/` and
+`initial/run/` are excluded and listed in `source-manifest.json` →
+`excluded_from_manifest`.
 
 ## License / provenance
 

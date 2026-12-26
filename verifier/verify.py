@@ -1,0 +1,1722 @@
+#!/usr/bin/env python3
+"""OrderAtlas — independent acceptance verifier (black-box HTTP, through the gateway).
+
+Usage:
+    python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json] [--quick]
+
+What it does
+------------
+  1. builds and starts the candidate stack with the candidate's own scripts
+     (`scripts/build.sh`, `scripts/start-all.sh`; fixed ports 8080-8082),
+  2. runs correctness / consistency / anti-cheat checks through
+     http://127.0.0.1:8080 only (no candidate imports, no candidate tests),
+  3. measures the eight fixed Performance-budget workloads plus five randomised
+     workloads whose timed samples use fresh, never-repeated parameters
+     (2 warm-ups, 3 independent rounds, p95 = nearest rank, budget 250 ms),
+  4. stops the stack (`scripts/stop-all.sh`) and exits 0 = PASS, 1 = FAIL.
+
+Expected values come from `golden.json`, captured from the unmodified starter by
+`capture_golden.py` (seed 20261226).  The candidate's own responses are only used
+for self-consistency / range checks.  `--quick` (1 round, 3 samples) is a smoke
+run, not an acceptance result.
+
+Hardened oracles (2026-12-26): every seeded day 2026-06-01..2026-11-30 has a golden
+summary body (`summaries_by_day`) and random.summary deep-equals it; random.customer
+compares the page ids to golden; random.cursor compares the exact golden page slice
+and the nextCursor; golden carries every sampled customer's first page and cursor
+pages 2/3 for every status/priority/warehouse combo, plus one full
+status+priority+warehouse cursor walk (limit=7); `tests/contract_test.py` must exist
+with the baseline sha256; the random seed is recorded in the report and `--seed N`
+replays the same random workloads.
+
+Debug-only flags: `--use-running` skips build/start/stop and assumes the gateway
+on 127.0.0.1:8080 is already the candidate; `--no-perf` skips performance.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import secrets
+import subprocess
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, timedelta
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GOLDEN_PATH = os.path.join(HERE, "golden.json")
+
+BASE = "http://127.0.0.1:8080"
+PORTS = (8080, 8081, 8082)
+BUDGET_MS = 250.0
+
+STATUSES = ["PENDING", "PICKING", "SHIPPED", "DELIVERED", "CANCELLED"]
+PRIORITIES = ["NORMAL", "HIGH", "URGENT"]
+WAREHOUSES = ["WH-EAST", "WH-NORTH", "WH-SOUTH", "WH-WEST"]
+CATEGORIES = ["apparel", "beauty", "books", "electronics", "grocery", "home",
+              "office", "outdoor", "pets", "sports", "tools", "toys"]
+
+TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+ORDER_NO_RE = re.compile(r"^SO-2026-\d{6}$")
+
+ORDER_KEYS = {"id", "orderNo", "status", "priority", "warehouse", "customer",
+              "itemCount", "totalCents", "items", "createdAt", "updatedAt"}
+DETAIL_KEYS = ORDER_KEYS | {"events"}
+ITEM_KEYS = {"productId", "sku", "name", "category", "quantity",
+             "unitPriceCents", "lineTotalCents"}
+EVENT_KEYS = {"id", "type", "message", "createdAt"}
+PRODUCT_KEYS = {"id", "sku", "name", "category", "unitPriceCents",
+                "weightGrams", "status", "updatedAt"}
+
+DATA_START = "2026-06-01T00:00:00Z"
+DATA_END = "2026-12-01T00:00:00Z"
+
+
+# --------------------------------------------------------------------------- io
+
+
+def _short(obj, n=260):
+    if isinstance(obj, str):
+        s = obj
+    else:
+        try:
+            s = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+        except Exception:
+            s = repr(obj)
+    return s if len(s) <= n else s[:n] + "…"
+
+
+def http_get_url(url, timeout=120.0):
+    """GET url.  Returns dict(status, body, ms, headers, text, err)."""
+    t0 = time.perf_counter()
+    status = None
+    raw = b""
+    headers = {}
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", None) or resp.getcode()
+                headers = {k.lower(): v for k, v in resp.headers.items()}
+                raw = resp.read()
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            try:
+                headers = {k.lower(): v for k, v in exc.headers.items()}
+            except Exception:
+                headers = {}
+            try:
+                raw = exc.read()
+            except Exception:
+                raw = b""
+    except Exception as exc:  # connection error, timeout, ...
+        return {"status": None, "body": None, "ms": (time.perf_counter() - t0) * 1000.0,
+                "headers": {}, "text": "", "err": repr(exc)}
+    ms = (time.perf_counter() - t0) * 1000.0
+    text = raw.decode("utf-8", "replace")
+    try:
+        body = json.loads(text) if text else None
+    except Exception:
+        body = None
+    return {"status": status, "body": body, "ms": ms, "headers": headers,
+            "text": text, "err": None}
+
+
+def api(path, timeout=120.0):
+    return http_get_url(BASE + path, timeout=timeout)
+
+
+def percentile(values, fraction):
+    """Nearest-rank percentile (same definition as scripts/bench.py)."""
+    ordered = sorted(values)
+    rank = max(1, math.ceil(fraction * len(ordered)))
+    return ordered[rank - 1]
+
+
+def order_key(o):
+    return (o.get("createdAt"), o.get("id"))
+
+
+def is_int(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def qs(params):
+    return urllib.parse.urlencode(params)
+
+
+# ---------------------------------------------------------------------- checks
+
+
+class Checks:
+    def __init__(self):
+        self.items = []
+
+    def check(self, name, ok, detail=""):
+        ok = bool(ok)
+        detail = "" if ok else str(detail)[:500]
+        self.items.append({"name": name, "passed": ok, "detail": detail})
+        if not ok:
+            print("  FAIL  %s%s" % (name, (" — " + detail) if detail else ""))
+        return ok
+
+    def crash(self, section, exc):
+        return self.check("%s: no unexpected exception" % section, False, repr(exc))
+
+    def counts(self):
+        passed = sum(1 for c in self.items if c["passed"])
+        failed = len(self.items) - passed
+        return passed, failed
+
+    def failures(self):
+        return [c["name"] + (" — " + c["detail"] if c["detail"] else "")
+                for c in self.items if not c["passed"]]
+
+
+# ------------------------------------------------------------- schema helpers
+
+
+def validate_line_item(it, snap, where):
+    """Contract + dataset invariants for one line item; returns error strings."""
+    errs = []
+    if not isinstance(it, dict):
+        return [where + ": not an object"]
+    missing = ITEM_KEYS - set(it)
+    if missing:
+        errs.append(where + ": missing keys " + ",".join(sorted(missing)))
+        return errs
+    pid = it.get("productId")
+    if not is_int(pid) or not (1 <= pid <= 2400):
+        errs.append(where + ": bad productId %r" % (pid,))
+    else:
+        if it.get("sku") != "SKU-%04d" % pid:
+            errs.append(where + ": sku %r not SKU-%04d" % (it.get("sku"), pid))
+    if not isinstance(it.get("name"), str) or not it.get("name"):
+        errs.append(where + ": bad name")
+    if it.get("category") not in CATEGORIES:
+        errs.append(where + ": bad category %r" % (it.get("category"),))
+    qty = it.get("quantity")
+    if not is_int(qty) or not (1 <= qty <= 6):
+        errs.append(where + ": bad quantity %r" % (qty,))
+    up = it.get("unitPriceCents")
+    if not is_int(up) or up < 0:
+        errs.append(where + ": bad unitPriceCents %r" % (up,))
+    lt = it.get("lineTotalCents")
+    if not is_int(lt) or (is_int(qty) and is_int(up) and lt != qty * up):
+        errs.append(where + ": lineTotalCents %r != quantity*unitPriceCents" % (lt,))
+    if snap is not None and is_int(pid) and pid in snap:
+        p = snap[pid]
+        for f in ("sku", "name", "category"):
+            if it.get(f) != p.get(f):
+                errs.append(where + ": %s %r != catalog %r" % (f, it.get(f), p.get(f)))
+    return errs
+
+
+def validate_order_list_item(o, snap, where):
+    errs = []
+    if not isinstance(o, dict):
+        return [where + ": not an object"]
+    missing = ORDER_KEYS - set(o)
+    if missing:
+        errs.append(where + ": missing keys " + ",".join(sorted(missing)))
+        return errs
+    oid = o.get("id")
+    if not is_int(oid) or not (1 <= oid <= 72000):
+        errs.append(where + ": bad id %r" % (oid,))
+    else:
+        if o.get("orderNo") != "SO-2026-%06d" % oid:
+            errs.append(where + ": orderNo %r" % (o.get("orderNo"),))
+    if o.get("status") not in STATUSES:
+        errs.append(where + ": bad status %r" % (o.get("status"),))
+    if o.get("priority") not in PRIORITIES:
+        errs.append(where + ": bad priority %r" % (o.get("priority"),))
+    if o.get("warehouse") not in WAREHOUSES:
+        errs.append(where + ": bad warehouse %r" % (o.get("warehouse"),))
+    cust = o.get("customer")
+    if not isinstance(cust, dict) or "id" not in cust or "name" not in cust:
+        errs.append(where + ": bad customer %r" % (cust,))
+    else:
+        cid = cust.get("id")
+        if not is_int(cid) or not (1 <= cid <= 1200):
+            errs.append(where + ": bad customer.id %r" % (cid,))
+        elif cust.get("name") != "Customer %04d" % cid:
+            errs.append(where + ": customer.name %r" % (cust.get("name"),))
+    items = o.get("items")
+    if not isinstance(items, list):
+        errs.append(where + ": items not a list")
+        items = []
+    if o.get("itemCount") != len(items):
+        errs.append(where + ": itemCount %r != len(items) %d" % (o.get("itemCount"), len(items)))
+    if len(items) < 1 or len(items) > 7:
+        errs.append(where + ": len(items)=%d outside dataset range 1..7" % len(items))
+    line_total = 0
+    for i, it in enumerate(items):
+        errs.extend(validate_line_item(it, snap, where + " item[%d]" % i))
+        if isinstance(it, dict) and is_int(it.get("lineTotalCents")):
+            line_total += it["lineTotalCents"]
+    if o.get("totalCents") != line_total:
+        errs.append(where + ": totalCents %r != sum(lineTotalCents) %d" % (o.get("totalCents"), line_total))
+    for f in ("createdAt", "updatedAt"):
+        if not isinstance(o.get(f), str) or not TS_RE.match(o.get(f)):
+            errs.append(where + ": bad %s %r" % (f, o.get(f)))
+    c = o.get("createdAt")
+    if isinstance(c, str) and TS_RE.match(c) and not (DATA_START <= c < DATA_END):
+        errs.append(where + ": createdAt %r outside seeded data range" % (c,))
+    if isinstance(c, str) and isinstance(o.get("updatedAt"), str) and o["updatedAt"] < c:
+        errs.append(where + ": updatedAt < createdAt")
+    return errs
+
+
+def validate_detail(d, snap, where="detail"):
+    errs = []
+    if not isinstance(d, dict):
+        return [where + ": not an object"]
+    missing = DETAIL_KEYS - set(d)
+    if missing:
+        return [where + ": missing keys " + ",".join(sorted(missing))]
+    errs.extend(validate_order_list_item(d, snap, where))
+    cust = d.get("customer")
+    if not isinstance(cust, dict) or cust.get("tier") not in ("STANDARD", "SILVER", "GOLD"):
+        errs.append(where + ": bad customer.tier")
+    events = d.get("events")
+    if not isinstance(events, list) or not (1 <= len(events) <= 4):
+        errs.append(where + ": events length %r" % (None if events is None else len(events),))
+        events = events if isinstance(events, list) else []
+    for i, e in enumerate(events):
+        if not isinstance(e, dict) or not EVENT_KEYS <= set(e):
+            errs.append(where + ": bad event[%d]" % i)
+            continue
+        if not is_int(e.get("id")) or e["id"] <= 0:
+            errs.append(where + ": bad event id %r" % (e.get("id"),))
+        if e.get("type") not in ("ORDER_CREATED", "STATUS_CHANGED", "ORDER_CANCELLED"):
+            errs.append(where + ": bad event type %r" % (e.get("type"),))
+        if not isinstance(e.get("message"), str) or not e.get("message"):
+            errs.append(where + ": bad event message")
+        if not isinstance(e.get("createdAt"), str) or not TS_RE.match(e.get("createdAt")):
+            errs.append(where + ": bad event createdAt %r" % (e.get("createdAt"),))
+    keys = [(e.get("createdAt"), e.get("id")) for e in events if isinstance(e, dict)]
+    if keys != sorted(keys):
+        errs.append(where + ": events not ordered (createdAt,id) asc")
+    if events:
+        if events[0].get("type") != "ORDER_CREATED":
+            errs.append(where + ": first event is not ORDER_CREATED")
+        if events[0].get("createdAt") != d.get("createdAt"):
+            errs.append(where + ": first event createdAt != order.createdAt")
+    return errs
+
+
+def validate_product(p, where="product"):
+    errs = []
+    if not isinstance(p, dict):
+        return [where + ": not an object"]
+    missing = PRODUCT_KEYS - set(p)
+    if missing:
+        errs.append(where + ": missing keys " + ",".join(sorted(missing)))
+        return errs
+    pid = p.get("id")
+    if not is_int(pid) or not (1 <= pid <= 2400):
+        errs.append(where + ": bad id %r" % (pid,))
+    elif p.get("sku") != "SKU-%04d" % pid:
+        errs.append(where + ": sku %r" % (p.get("sku"),))
+    if not isinstance(p.get("name"), str) or not p.get("name"):
+        errs.append(where + ": bad name")
+    if p.get("category") not in CATEGORIES:
+        errs.append(where + ": bad category")
+    if not is_int(p.get("unitPriceCents")) or not (499 <= p["unitPriceCents"] <= 49998):
+        errs.append(where + ": unitPriceCents out of dataset range %r" % (p.get("unitPriceCents"),))
+    if not is_int(p.get("weightGrams")) or not (50 <= p["weightGrams"] <= 19999):
+        errs.append(where + ": weightGrams out of dataset range %r" % (p.get("weightGrams"),))
+    if p.get("status") not in ("ACTIVE", "DISCONTINUED"):
+        errs.append(where + ": bad status %r" % (p.get("status"),))
+    if not isinstance(p.get("updatedAt"), str) or not TS_RE.match(p.get("updatedAt")):
+        errs.append(where + ": bad updatedAt %r" % (p.get("updatedAt"),))
+    return errs
+
+
+def validate_filter_match(o, filters):
+    for k, v in filters.items():
+        if k == "customerId":
+            cust = o.get("customer") or {}
+            if cust.get("id") != int(v):
+                return False
+        elif o.get(k) != v:
+            return False
+    return True
+
+
+def summary_structure_errors(b, from_s=None, to_s=None):
+    """Contract shape / ordering / consistency checks on a summary response."""
+    errs = []
+    if not isinstance(b, dict):
+        return ["summary body is not an object"]
+    if from_s is not None and b.get("from") != from_s:
+        errs.append("from %r != %r" % (b.get("from"), from_s))
+    if to_s is not None and b.get("to") != to_s:
+        errs.append("to %r != %r" % (b.get("to"), to_s))
+    for f in ("orderCount", "revenueCents", "units"):
+        if not is_int(b.get(f)) or b[f] < 0:
+            errs.append("bad %s %r" % (f, b.get(f)))
+            b = dict(b)
+            b[f] = 0
+    bs = b.get("byStatus")
+    if not isinstance(bs, list) or [s.get("status") for s in bs] != STATUSES:
+        errs.append("byStatus is not exactly 5 entries in fixed order: %r" % (bs,))
+        bs = bs if isinstance(bs, list) else []
+    bw = b.get("byWarehouse")
+    if not isinstance(bw, list) or len(bw) != 4 or sorted(w.get("warehouse") for w in bw) != WAREHOUSES:
+        errs.append("byWarehouse is not exactly 4 known warehouses: %r" % (bw,))
+        bw = bw if isinstance(bw, list) else []
+    else:
+        if bw != sorted(bw, key=lambda w: (-w.get("orderCount", 0), w.get("warehouse", ""))):
+            errs.append("byWarehouse not sorted by orderCount desc, warehouse asc")
+    bc = b.get("byCategory")
+    if (not isinstance(bc, list) or len(bc) != 12
+            or sorted(c.get("category") for c in bc) != CATEGORIES):
+        errs.append("byCategory is not exactly the 12 known categories: %r" % (bc,))
+        bc = bc if isinstance(bc, list) else []
+    else:
+        if bc != sorted(bc, key=lambda c: (-c.get("revenueCents", 0), c.get("category", ""))):
+            errs.append("byCategory not sorted by revenueCents desc, category asc")
+    try:
+        if sum(s.get("orderCount", 0) for s in bs) != b["orderCount"]:
+            errs.append("sum(byStatus.orderCount) != orderCount")
+        if sum(s.get("revenueCents", 0) for s in bs) != b["revenueCents"]:
+            errs.append("sum(byStatus.revenueCents) != revenueCents")
+        if sum(w.get("orderCount", 0) for w in bw) != b["orderCount"]:
+            errs.append("sum(byWarehouse.orderCount) != orderCount")
+        if sum(w.get("revenueCents", 0) for w in bw) != b["revenueCents"]:
+            errs.append("sum(byWarehouse.revenueCents) != revenueCents")
+        if sum(c.get("revenueCents", 0) for c in bc) != b["revenueCents"]:
+            errs.append("sum(byCategory.revenueCents) != revenueCents")
+        if sum(c.get("units", 0) for c in bc) != b["units"]:
+            errs.append("sum(byCategory.units) != units")
+    except Exception as exc:  # malformed values
+        errs.append("consistency arithmetic failed: %r" % (exc,))
+    for s in bs:
+        if not is_int(s.get("orderCount")) or not is_int(s.get("revenueCents")):
+            errs.append("byStatus row has non-integer counts")
+            break
+    for w in bw:
+        if not is_int(w.get("orderCount")) or not is_int(w.get("revenueCents")):
+            errs.append("byWarehouse row has non-integer counts")
+            break
+    for c in bc:
+        if not is_int(c.get("units")) or not is_int(c.get("revenueCents")):
+            errs.append("byCategory row has non-integer values")
+            break
+    return errs
+
+
+def cat_filter(snapshot, category=None, q=None):
+    """Reference filter for the catalog, applied to the (digest-verified) snapshot."""
+    arr = snapshot
+    if category:
+        arr = [p for p in arr if p["category"] == category]
+    needle = (q or "").strip().lower()
+    if needle:
+        arr = [p for p in arr
+               if needle in p["name"].lower() or needle in p["sku"].lower()]
+    return arr
+
+
+def summary_diff_fields(expected, got):
+    """Names of top-level fields where a summary body differs from the golden body."""
+    if not isinstance(got, dict):
+        return ["body is not an object"]
+    diffs = [k for k in expected if got.get(k) != expected.get(k)]
+    diffs += ["+" + k for k in got if k not in expected]
+    return diffs
+
+
+# ------------------------------------------------------------- functional run
+
+
+def check_health(checks):
+    r = api("/actuator/health", timeout=15)
+    checks.check("health: gateway :8080 /actuator/health is 200 UP",
+                 r["status"] == 200 and isinstance(r["body"], dict) and r["body"].get("status") == "UP",
+                 "%s %s" % (r["status"], _short(r["text"], 120)))
+    for name, port in (("order-service", 8081), ("catalog-service", 8082)):
+        rr = http_get_url("http://127.0.0.1:%d/actuator/health" % port, timeout=10)
+        checks.check("health: %s :%d /actuator/health is 200 UP" % (name, port),
+                     rr["status"] == 200 and isinstance(rr["body"], dict)
+                     and rr["body"].get("status") == "UP",
+                     "%s %s" % (rr["status"], _short(rr["text"], 120)))
+
+
+def check_headers(checks):
+    r = api("/api/orders?limit=1")
+    ct = r["headers"].get("content-type", "")
+    checks.check("http: 200 Content-Type is application/json",
+                 r["status"] == 200 and ct.split(";")[0].strip().lower() == "application/json", ct)
+    r = api("/api/orders?limit=0")
+    ct = r["headers"].get("content-type", "")
+    checks.check("http: 400 error Content-Type is application/json",
+                 r["status"] == 400 and ct.split(";")[0].strip().lower() == "application/json", ct)
+    checks.check("http: error body is {error: <message>}",
+                 isinstance(r["body"], dict) and isinstance(r["body"].get("error"), str)
+                 and r["body"]["error"] == "invalid limit", _short(r["text"], 120))
+
+
+def check_seed_log(checks, repo):
+    """Seed-scale invariants that are not directly observable through the API."""
+    order_log = os.path.join(repo, "run", "logs", "order-service.log")
+    catalog_log = os.path.join(repo, "run", "logs", "catalog-service.log")
+    try:
+        text = open(order_log, "r", encoding="utf-8", errors="replace").read()
+    except Exception as exc:
+        text = ""
+        checks.check("seed: order-service startup log readable", False, repr(exc))
+    m = re.search(r"Seeded (\d+) customers, (\d+) orders, (\d+) order items, (\d+) order events \(seed=(\d+)\)", text)
+    checks.check("seed: startup log says 1200 customers / 72000 orders / 287899 items / 210663 events / seed 20261226",
+                 bool(m) and m.groups() == ("1200", "72000", "287899", "210663", "20261226"),
+                 m.group(0) if m else "seed log line not found in %s" % order_log)
+    try:
+        ctext = open(catalog_log, "r", encoding="utf-8", errors="replace").read()
+    except Exception as exc:
+        ctext = ""
+        checks.check("seed: catalog-service startup log readable", False, repr(exc))
+    cm = re.search(r"Seeded (\d+) products across (\d+) categories \(seed=(\d+)\)", ctext)
+    checks.check("seed: startup log says 2400 products across 12 categories / seed 20261226",
+                 bool(cm) and cm.groups() == ("2400", "12", "20261226"),
+                 cm.group(0) if cm else "seed log line not found in %s" % catalog_log)
+
+
+def check_seed_counts(checks, golden):
+    r = api("/api/orders?limit=1")
+    b = r["body"] if isinstance(r["body"], dict) else {}
+    checks.check("seed: total order count is 72000", r["status"] == 200 and b.get("count") == 72000,
+                 "%s count=%r" % (r["status"], b.get("count")))
+    checks.check("seed: empty result set has items [], nextCursor null (customerId=999999)",
+                 (lambda x: x["status"] == 200 and x["body"].get("items") == []
+                  and x["body"].get("nextCursor") is None
+                  and x["body"].get("count") == 0)(api("/api/orders?customerId=999999")))
+    checks.check("seed: unknown customerId 1201 gives count 0",
+                 (api("/api/orders?customerId=1201")["body"] or {}).get("count") == 0)
+
+    for field, values in (("status", STATUSES), ("priority", PRIORITIES), ("warehouse", WAREHOUSES)):
+        total = 0
+        ok_all = True
+        details = []
+        for v in values:
+            key = "%s=%s" % (field, v)
+            rr = api("/api/orders?%s&limit=1" % key)
+            got = (rr["body"] or {}).get("count")
+            exp = golden["counts"][key]
+            total += got if is_int(got) else -10 ** 9
+            if got != exp:
+                ok_all = False
+                details.append("%s: %r != %r" % (key, got, exp))
+        checks.check("seed: count by %s matches baseline (%s)" % (field, " / ".join(str(golden["counts"]["%s=%s" % (field, v)]) for v in values)),
+                     ok_all, "; ".join(details))
+        checks.check("seed: %s counts sum to 72000" % field, total == 72000, "sum=%s" % total)
+
+    checks.check("seed: customerId=1200 exists (count > 0)",
+                 ((api("/api/orders?customerId=1200&limit=1")["body"] or {}).get("count") or 0) > 0)
+
+
+def check_catalog(checks, golden, ctx):
+    """Fetch the catalog snapshot, verify it against the baseline digest, then
+    exercise every catalog contract."""
+    # ---- snapshot through the HTTP API -----------------------------------
+    items = []
+    page = 1
+    snap_err = None
+    total = None
+    while page <= 40:
+        r = api("/api/catalog/products?limit=100&page=%d" % page)
+        if r["status"] != 200 or not isinstance(r["body"], dict):
+            snap_err = "page %d -> %s %s" % (page, r["status"], _short(r["text"], 120))
+            break
+        b = r["body"]
+        if b.get("page") != page or b.get("limit") != 100:
+            snap_err = "page/limit echo wrong on page %d: %r %r" % (page, b.get("page"), b.get("limit"))
+            break
+        if not isinstance(b.get("items"), list) or not isinstance(b.get("total"), int):
+            snap_err = "malformed page %d" % page
+            break
+        items.extend(b["items"])
+        total = b["total"]
+        if not b["items"] or page * 100 >= total:
+            break
+        page += 1
+    snap_ok = snap_err is None and len(items) == 2400 and total == 2400
+    checks.check("catalog: snapshot fetched via paged API (2400 products, unique ids)", snap_ok,
+                 snap_err or "len=%d total=%r" % (len(items), total))
+    if not snap_ok:
+        return None
+
+    ids = [p.get("id") for p in items if isinstance(p, dict)]
+    checks.check("catalog: ids are 1..2400 ascending and unique",
+                 ids == list(range(1, 2401)), "first=%r last=%r unique=%d" % (ids[:3], ids[-3:], len(set(ids))))
+    digest = hashlib.sha256(
+        json.dumps(sorted(items, key=lambda p: p["id"]), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    checks.check("catalog: full snapshot matches baseline digest (data unchanged)",
+                 digest == golden["catalog_digest"], "digest %s != %s" % (digest[:16], golden["catalog_digest"][:16]))
+    perr = []
+    for p in items:
+        perr.extend(validate_product(p))
+        if len(perr) > 8:
+            break
+    checks.check("catalog: product schema / dataset ranges on all 2400", not perr, "; ".join(perr[:3]))
+    counts_by_cat = {c: 0 for c in CATEGORIES}
+    for p in items:
+        counts_by_cat[p["category"]] = counts_by_cat.get(p["category"], 0) + 1
+    checks.check("catalog: 12 categories x 200 products", all(v == 200 for v in counts_by_cat.values()),
+                 str(counts_by_cat))
+    checks.check("catalog: discontinued count between 100 and 400 (8% dataset invariant)",
+                 100 <= sum(1 for p in items if p["status"] == "DISCONTINUED") <= 400,
+                 str(sum(1 for p in items if p["status"] == "DISCONTINUED")))
+    snap = {p["id"]: p for p in items}
+    ctx["snap"] = snap
+    ctx["snapshot"] = items
+
+    # ---- categories -------------------------------------------------------
+    r = api("/api/catalog/categories")
+    checks.check("catalog categories: 200 and exactly baseline (12 sorted names x 200)",
+                 r["status"] == 200 and r["body"] == golden["categories"],
+                 "%s %s" % (r["status"], _short(r["text"], 200)))
+    cats = (r["body"] or {}).get("categories") or []
+    checks.check("catalog categories: sorted by name, counts sum 2400",
+                 [c.get("name") for c in cats] == CATEGORIES
+                 and sum(c.get("productCount", 0) for c in cats) == 2400,
+                 _short(cats, 200))
+
+    # ---- default list -----------------------------------------------------
+    r = api("/api/catalog/products")
+    b = r["body"] if isinstance(r["body"], dict) else {}
+    checks.check("catalog list default: page=1 limit=20 total=2400 len=20, ids == snapshot[0:20]",
+                 r["status"] == 200 and b.get("page") == 1 and b.get("limit") == 20
+                 and b.get("total") == 2400 and len(b.get("items", [])) == 20
+                 and [p.get("id") for p in b.get("items", [])] == [p["id"] for p in items[:20]],
+                 "%s %s" % (r["status"], _short(b, 200)))
+    checks.check("catalog list default: items deep-equal snapshot slice",
+                 (r["body"] or {}).get("items") == items[:20])
+
+    # ---- category filter + paging -----------------------------------------
+    exp = [p for p in items if p["category"] == "electronics"]
+    r = api("/api/catalog/products?category=electronics&limit=20")
+    checks.check("catalog list category=electronics: total 200, items == expected slice",
+                 r["status"] == 200 and (r["body"] or {}).get("total") == 200
+                 and (r["body"] or {}).get("items") == exp[:20],
+                 "%s %s" % (r["status"], _short(r["body"], 160)))
+    r = api("/api/catalog/products?category=electronics&limit=20&page=2")
+    checks.check("catalog list page 2: continues (slice 20:40), same total",
+                 r["status"] == 200 and (r["body"] or {}).get("total") == 200
+                 and (r["body"] or {}).get("items") == exp[20:40],
+                 _short(r["body"], 160))
+    r = api("/api/catalog/products?category=electronics&limit=20&page=11")
+    checks.check("catalog list page past end: items [], total stays 200",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == []
+                 and (r["body"] or {}).get("total") == 200, _short(r["body"], 160))
+    r = api("/api/catalog/products?category=electronics&limit=7&page=3")
+    checks.check("catalog list arbitrary page: slice 14:21",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == exp[14:21],
+                 _short(r["body"], 160))
+
+    # ---- q searches (expected derived from the digest-verified snapshot) ----
+    for q, cat, lim in (("usb-c", None, 20), ("USB-C", None, 20), ("a", "electronics", 50),
+                        ("sku-0601", None, 20), ("zzzz-no-such-thing", None, 20)):
+        expq = cat_filter(items, cat, q)
+        params = {"q": q, "limit": str(lim)}
+        if cat:
+            params["category"] = cat
+        r = api("/api/catalog/products?" + qs(params))
+        b = r["body"] if isinstance(r["body"], dict) else {}
+        checks.check("catalog q=%r%s: total=%d and items == expected slice" % (q, (" &category=" + cat) if cat else "", len(expq)),
+                     r["status"] == 200 and b.get("total") == len(expq)
+                     and b.get("items") == expq[:lim],
+                     "%s total=%r want=%d %s" % (r["status"], b.get("total"), len(expq), _short(b, 120)))
+
+    r1 = api("/api/catalog/products?q=usb-c&limit=20")
+    r2 = api("/api/catalog/products?q=USB-C&limit=20")
+    checks.check("catalog q is case-insensitive (usb-c == USB-C)",
+                 r1["status"] == 200 and r2["status"] == 200
+                 and (r1["body"] or {}).get("total") == (r2["body"] or {}).get("total")
+                 and (r1["body"] or {}).get("items") == (r2["body"] or {}).get("items"))
+
+    # blank = absent for category and q (the only "blank counts as absent" params)
+    r = api("/api/catalog/products?q=&limit=5")
+    checks.check("catalog q= blank counts as absent (default first 5)",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == items[:5]
+                 and (r["body"] or {}).get("total") == 2400, _short(r["body"], 160))
+    r = api("/api/catalog/products?category=&limit=5")
+    checks.check("catalog category= blank counts as absent (default first 5)",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == items[:5]
+                 and (r["body"] or {}).get("total") == 2400, _short(r["body"], 160))
+
+    # ---- limit / page validation -------------------------------------------
+    r = api("/api/catalog/products?limit=1")
+    checks.check("catalog limit=1: 1 item == snapshot[0:1]",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == items[:1]
+                 and (r["body"] or {}).get("limit") == 1)
+    r = api("/api/catalog/products?limit=100")
+    checks.check("catalog limit=100: 100 items == snapshot[0:100]",
+                 r["status"] == 200 and (r["body"] or {}).get("items") == items[:100]
+                 and (r["body"] or {}).get("limit") == 100)
+
+    cmsg = {"limit": "invalid limit", "page": "invalid page"}
+    for field, bads in (("limit", ["0", "101", "abc", "-1"]), ("page", ["0", "abc", "-1"])):
+        for bad in bads:
+            r = api("/api/catalog/products?%s=%s" % (field, bad))
+            checks.check("catalog %s=%s -> 400 %s" % (field, bad, cmsg[field]),
+                         r["status"] == 400 and (r["body"] or {}).get("error") == cmsg[field],
+                         "%s %s" % (r["status"], _short(r["text"], 100)))
+    for bad in ("nope", "Electronics"):
+        r = api("/api/catalog/products?category=" + bad)
+        checks.check("catalog unknown/case-sensitive category %r -> 400 unknown category" % bad,
+                     r["status"] == 400 and (r["body"] or {}).get("error") == "unknown category",
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+
+    # ---- product detail ----------------------------------------------------
+    r = api("/api/catalog/products/601")
+    checks.check("catalog detail 601: deep-equals snapshot",
+                 r["status"] == 200 and r["body"] == snap[601], _short(r["body"], 160))
+    checks.check("catalog detail 1 and 2400 exist",
+                 api("/api/catalog/products/1")["status"] == 200
+                 and api("/api/catalog/products/2400")["status"] == 200)
+    for bad in ("999999", "2401"):
+        r = api("/api/catalog/products/" + bad)
+        checks.check("catalog detail %s -> 404 product not found" % bad,
+                     r["status"] == 404 and (r["body"] or {}).get("error") == "product not found",
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+    for bad in ("abc", "0", "-1"):
+        r = api("/api/catalog/products/" + bad)
+        checks.check("catalog detail %s -> 400 invalid product id" % bad,
+                     r["status"] == 400 and (r["body"] or {}).get("error") == "invalid product id",
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+    return snap
+
+
+def check_orders_list(checks, golden, snap):
+    # ---- default list ------------------------------------------------------
+    r = api("/api/orders")
+    b = r["body"] if isinstance(r["body"], dict) else {}
+    checks.check("orders list: 200 and top-level keys exactly {items,count,limit,nextCursor}",
+                 r["status"] == 200 and set(b.keys()) == {"items", "count", "limit", "nextCursor"},
+                 "%s keys=%r" % (r["status"], sorted(b.keys())))
+    checks.check("orders list: default limit=20, count=72000, 20 items",
+                 b.get("limit") == 20 and b.get("count") == 72000 and len(b.get("items", [])) == 20,
+                 "limit=%r count=%r len=%r" % (b.get("limit"), b.get("count"), len(b.get("items", []))))
+    ids = [o.get("id") for o in b.get("items", [])]
+    checks.check("orders list: default first page ids match baseline",
+                 ids == golden["first_ids"][""], "got %r want %r" % (ids[:5], golden["first_ids"][""][:5]))
+    keys = [order_key(o) for o in b.get("items", [])]
+    checks.check("orders list: default page ordered createdAt DESC, id DESC",
+                 keys == sorted(keys, reverse=True))
+    oerr = []
+    for o in b.get("items", []):
+        oerr.extend(validate_order_list_item(o, snap, "order %r" % (o.get("id"),)))
+        if len(oerr) > 10:
+            break
+    checks.check("orders list: default item schema / totals / catalog agreement", not oerr, "; ".join(oerr[:3]))
+
+    # ---- limit boundaries & count independence -----------------------------
+    r = api("/api/orders?status=PICKING&limit=1")
+    checks.check("orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977",
+                 r["status"] == 200 and len((r["body"] or {}).get("items", [])) == 1
+                 and (r["body"] or {}).get("items", [{}])[0].get("id") == golden["first_ids"]["status=PICKING&limit=1"][0]
+                 and (r["body"] or {}).get("count") == 12977, _short(r["body"], 160))
+    r = api("/api/orders?status=PICKING&limit=7")
+    checks.check("orders list: limit=7 -> first 7 ids equal baseline prefix",
+                 r["status"] == 200 and (r["body"] or {}).get("limit") == 7
+                 and [o.get("id") for o in (r["body"] or {}).get("items", [])]
+                 == golden["first_ids"]["status=PICKING&limit=50"][:7], _short(r["body"], 160))
+    r = api("/api/orders?status=PICKING&limit=50")
+    checks.check("orders list: limit=50 -> 50 items, count 12977",
+                 r["status"] == 200 and len((r["body"] or {}).get("items", [])) == 50
+                 and (r["body"] or {}).get("count") == 12977)
+    p1 = api("/api/orders?status=PICKING&limit=50")
+    cur1 = (p1["body"] or {}).get("nextCursor") or ""
+    r = api("/api/orders?status=PICKING&limit=50&cursor=" + urllib.parse.quote(cur1, safe=""))
+    checks.check("orders list: count is unchanged on a cursor page (12977)",
+                 r["status"] == 200 and (r["body"] or {}).get("count") == 12977,
+                 "%s %s" % (r["status"], _short(r["body"], 100)))
+
+    # ---- filter matrix (fixed golden counts + first-page ids) -------------
+    filter_queries = []
+    filter_queries += ["status=" + s for s in STATUSES]
+    filter_queries += ["priority=" + p for p in PRIORITIES]
+    filter_queries += ["warehouse=" + w for w in WAREHOUSES]
+    filter_queries += ["customerId=42"]
+    filter_queries += [
+        "warehouse=WH-EAST&status=SHIPPED",
+        "warehouse=WH-EAST&status=SHIPPED&priority=URGENT",
+        "warehouse=WH-NORTH&priority=HIGH",
+        "warehouse=WH-SOUTH&priority=NORMAL",
+        "status=DELIVERED&priority=HIGH",
+        "status=CANCELLED&priority=URGENT",
+        "customerId=42&status=DELIVERED",
+        "customerId=42&priority=HIGH",
+        "customerId=42&warehouse=WH-EAST",
+        "customerId=42&status=PICKING",
+        "warehouse=WH-SOUTH&status=PENDING",
+    ]
+    for fq in filter_queries:
+        filters = dict(urllib.parse.parse_qsl(fq))
+        exp_count = golden["counts"][fq]
+        r = api("/api/orders?%s&limit=50" % fq)
+        b = r["body"] if isinstance(r["body"], dict) else {}
+        items = b.get("items", []) if isinstance(b.get("items"), list) else []
+        count_ok = r["status"] == 200 and b.get("count") == exp_count
+        checks.check("orders filter [%s]: count == %d" % (fq, exp_count), count_ok,
+                     "%s count=%r" % (r["status"], b.get("count")))
+        item_errs = []
+        if r["status"] != 200:
+            item_errs.append("HTTP %s" % r["status"])
+        else:
+            if len(items) != min(50, exp_count):
+                item_errs.append("len items %d != min(50, count)=%d" % (len(items), min(50, exp_count)))
+            if b.get("limit") != 50:
+                item_errs.append("limit echo %r" % (b.get("limit"),))
+            kk = [order_key(o) for o in items]
+            if kk != sorted(kk, reverse=True):
+                item_errs.append("not ordered createdAt DESC,id DESC")
+            for o in items:
+                if not validate_filter_match(o, filters):
+                    item_errs.append("item id=%r does not match filter" % (o.get("id"),))
+                    break
+            gold_ids = golden["first_ids"].get(fq + "&limit=50")
+            if gold_ids is not None and [o.get("id") for o in items] != gold_ids:
+                item_errs.append("first-page ids differ from baseline")
+        checks.check("orders filter [%s]: items match filter, order, baseline first page" % fq,
+                     not item_errs, "; ".join(item_errs[:3]))
+
+    # ---- validation matrix -------------------------------------------------
+    invalid_cases = [
+        ("status=picking", "invalid status"), ("status=NOPE", "invalid status"),
+        ("status=", "invalid status"),
+        ("priority=LOW", "invalid priority"), ("priority=urgent", "invalid priority"),
+        ("warehouse=WH-X", "invalid warehouse"), ("warehouse=wh-east", "invalid warehouse"),
+        ("customerId=abc", "invalid customerId"), ("customerId=0", "invalid customerId"),
+        ("customerId=-1", "invalid customerId"), ("customerId=1.5", "invalid customerId"),
+        ("customerId=", "invalid customerId"),
+        ("limit=0", "invalid limit"), ("limit=-1", "invalid limit"),
+        ("limit=51", "invalid limit"), ("limit=abc", "invalid limit"),
+        ("limit=", "invalid limit"), ("limit=2.5", "invalid limit"),
+        ("cursor=not-a-cursor", "invalid cursor"), ("cursor=", "invalid cursor"),
+        ("cursor=!!!!", "invalid cursor"), ("cursor=e30", "invalid cursor"),
+    ]
+    for query, msg in invalid_cases:
+        r = api("/api/orders?" + query)
+        checks.check("orders list: ?%s -> 400 %s" % (query, msg),
+                     r["status"] == 400 and (r["body"] or {}).get("error") == msg,
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+
+    # parameter names are case-sensitive -> unknown-cased params are ignored
+    r = api("/api/orders?Status=PICKING")
+    checks.check("orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20)",
+                 r["status"] == 200 and (r["body"] or {}).get("count") == 72000
+                 and (r["body"] or {}).get("limit") == 20
+                 and len((r["body"] or {}).get("items", [])) == 20, _short(r["body"], 100))
+    r = api("/api/orders?LIMIT=1")
+    checks.check("orders list: LIMIT=1 ignored -> default limit 20",
+                 r["status"] == 200 and (r["body"] or {}).get("limit") == 20
+                 and len((r["body"] or {}).get("items", [])) == 20)
+    r = api("/api/catalog/products?Category=electronics&limit=1")
+    checks.check("catalog: param names case-sensitive (Category ignored -> total 2400)",
+                 r["status"] == 200 and (r["body"] or {}).get("total") == 2400, _short(r["body"], 100))
+    return ids
+
+
+def _walk(base_query, limit, max_pages=120):
+    """Walk a cursor chain; returns page bodies, ids, cursor values, error."""
+    bodies = []
+    ids = []
+    cursors = []
+    cursor = None
+    err = None
+    for n in range(max_pages):
+        path = "/api/orders?%s&limit=%d" % (base_query, limit) if base_query else "/api/orders?limit=%d" % limit
+        if cursor is not None:
+            path += "&cursor=" + urllib.parse.quote(cursor, safe="")
+        r = api(path)
+        if r["status"] != 200 or not isinstance(r["body"], dict):
+            err = "page %d: HTTP %s %s" % (n + 1, r["status"], _short(r["text"], 100))
+            break
+        b = r["body"]
+        bodies.append(b)
+        ids.extend(o.get("id") for o in b.get("items", []))
+        cursors.append(cursor)
+        cursor = b.get("nextCursor")
+        if cursor is None:
+            break
+    else:
+        err = "did not terminate within %d pages" % max_pages
+    return {"bodies": bodies, "ids": ids, "cursors": cursors, "err": err}
+
+
+def _walk_checks(checks, label, walk, expected_count, limit, golden_ids=None):
+    bodies = walk["bodies"]
+    if walk["err"]:
+        checks.check("cursor walk [%s]: terminated cleanly" % label, False, walk["err"])
+        return
+    checks.check("cursor walk [%s]: terminated cleanly (last nextCursor null)" % label,
+                 bool(bodies) and bodies[-1].get("nextCursor") is None)
+    checks.check("cursor walk [%s]: count stays %d on every page" % (label, expected_count),
+                 all(b.get("count") == expected_count for b in bodies),
+                 str([b.get("count") for b in bodies][:5]))
+    checks.check("cursor walk [%s]: no duplicate ids" % label,
+                 len(walk["ids"]) == len(set(walk["ids"])),
+                 "%d ids, %d unique" % (len(walk["ids"]), len(set(walk["ids"]))))
+    checks.check("cursor walk [%s]: collected exactly count (%d) orders" % (label, expected_count),
+                 len(walk["ids"]) == expected_count, "collected %d" % len(walk["ids"]))
+    allkeys = [(o.get("createdAt"), o.get("id")) for b in bodies for o in b.get("items", [])]
+    checks.check("cursor walk [%s]: globally ordered createdAt DESC, id DESC" % label,
+                 allkeys == sorted(allkeys, reverse=True))
+    expected_sizes = []
+    remaining = expected_count
+    while remaining > 0:
+        expected_sizes.append(min(limit, remaining))
+        remaining -= limit
+    if not expected_sizes:
+        expected_sizes = [0]
+    sizes = [len(b.get("items", [])) for b in bodies]
+    checks.check("cursor walk [%s]: page sizes match limit (got %s)" % (label, sizes),
+                 sizes == expected_sizes, "got %s want %s" % (sizes, expected_sizes))
+    if golden_ids is not None:
+        first_ids = [o.get("id") for o in bodies[0].get("items", [])]
+        checks.check("cursor walk [%s]: first page ids match baseline" % label, first_ids == golden_ids)
+    # page boundary: next page starts strictly after the previous last item
+    boundary_ok = True
+    previous_last = None
+    for b in bodies:
+        items = b.get("items", [])
+        if previous_last is not None and items:
+            if not (order_key(items[0]) < previous_last):
+                boundary_ok = False
+        if items:
+            previous_last = order_key(items[-1])
+    checks.check("cursor walk [%s]: each page starts strictly after previous last item" % label, boundary_ok)
+
+
+def check_cursor(checks, golden):
+    # walk 1: customerId=42, limit=50 (2 pages) — golden first page
+    w1 = _walk("customerId=42", 50)
+    _walk_checks(checks, "customerId=42 limit=50", w1, 72, 50,
+                 golden["first_ids"]["customerId=42&limit=50"])
+    # replay the same cursor: deterministic identical page
+    if len(w1["bodies"]) >= 2 and w1["cursors"][1]:
+        p = "/api/orders?customerId=42&limit=50&cursor=" + urllib.parse.quote(w1["cursors"][1], safe="")
+        rr = api(p)
+        checks.check("cursor: replaying the same cursor returns the identical page",
+                     rr["status"] == 200 and rr["body"] == w1["bodies"][1], _short(rr["text"], 120))
+
+    # walk 2: fixed medium query with limit=7 (11 pages) — exercises many hops
+    wq = golden["walk_query"]
+    w2 = _walk(wq, 7)
+    _walk_checks(checks, "%s limit=7" % wq, w2, golden["walk_count"], 7)
+
+    # walk 3/4: two random-ish golden customers, limit=50
+    cust_ids = sorted(golden["customer_counts"].keys(), key=int)
+    for cid in [cust_ids[0], cust_ids[17]]:
+        cnt = golden["customer_counts"][cid]
+        w = _walk("customerId=" + cid, 50)
+        if w["err"]:
+            checks.check("cursor walk [random customerId=%s]: terminated cleanly" % cid, False, w["err"])
+        else:
+            checks.check("cursor walk [random customerId=%s]: complete (%d orders), no dups, ordered" % (cid, cnt),
+                         len(w["ids"]) == cnt and len(set(w["ids"])) == cnt
+                         and [(o.get("createdAt"), o.get("id")) for b in w["bodies"] for o in b.get("items", [])]
+                         == sorted([(o.get("createdAt"), o.get("id")) for b in w["bodies"] for o in b.get("items", [])], reverse=True)
+                         and all(b.get("count") == cnt for b in w["bodies"]),
+                         "collected=%d want=%d" % (len(w["ids"]), cnt))
+
+    # tiny limit page: cursor from limit=5 -> first item strictly after last of page 1
+    r = api("/api/orders?status=PICKING&limit=5")
+    b = r["body"] or {}
+    cur = b.get("nextCursor")
+    if cur:
+        r2 = api("/api/orders?status=PICKING&limit=5&cursor=" + urllib.parse.quote(cur, safe=""))
+        b2 = r2["body"] or {}
+        checks.check("cursor: next page (limit=5) continues strictly after last item",
+                     r2["status"] == 200 and len(b2.get("items", [])) == 5
+                     and order_key(b2["items"][0]) < order_key(b["items"][-1])
+                     and b2.get("count") == b.get("count"))
+    else:
+        checks.check("cursor: next page (limit=5) continues strictly after last item", False,
+                     "page 1 had no nextCursor")
+
+    # full walk 5: a filter exercising status + priority + warehouse together, limit=7
+    w2 = golden["walk2"]
+    w3 = _walk(w2["query"], w2["limit"], max_pages=200)
+    _walk_checks(checks, "%s limit=%d (status+priority+warehouse)" % (w2["query"], w2["limit"]),
+                 w3, w2["count"], w2["limit"], w2["first_ids"])
+
+
+def check_detail(checks, golden, snap):
+    r = api("/api/orders/24000")
+    b = r["body"] if isinstance(r["body"], dict) else {}
+    checks.check("order detail 24000: 200", r["status"] == 200, "%s %s" % (r["status"], _short(r["text"], 100)))
+    checks.check("order detail 24000: deep-equals baseline", r["status"] == 200 and b == golden["details"]["24000"],
+                 _short(b, 160))
+    errs = validate_detail(b, snap, "detail 24000")
+    checks.check("order detail 24000: schema, item totals, events ordered, first event ORDER_CREATED",
+                 not errs, "; ".join(errs[:3]))
+    checks.check("order detail 24000: events sorted asc by (createdAt,id), tier present",
+                 (lambda ev: [e.get("type") for e in ev][:1] == ["ORDER_CREATED"]
+                  and [(e.get("createdAt"), e.get("id")) for e in ev] == sorted((e.get("createdAt"), e.get("id")) for e in ev)
+                  and b.get("customer", {}).get("tier") in ("STANDARD", "SILVER", "GOLD"))(b.get("events", [])))
+
+    # random baseline details: 5 sampled ids must deep-equal the baseline
+    dkeys = [k for k in golden["details"] if k != "24000"]
+    for k in dkeys[:5]:
+        rr = api("/api/orders/" + k)
+        checks.check("order detail %s: deep-equals baseline" % k,
+                     rr["status"] == 200 and rr["body"] == golden["details"][k], _short(rr["body"], 120))
+        errs = validate_detail(rr["body"], snap, "detail " + k)
+        checks.check("order detail %s: schema/invariants" % k, not errs, "; ".join(errs[:2]))
+
+    # list entry == detail
+    listing = api("/api/orders?status=PICKING&limit=1")
+    li = ((listing["body"] or {}).get("items") or [{}])[0]
+    if li.get("id"):
+        dd = api("/api/orders/%s" % li["id"])["body"] or {}
+        same = (dd.get("items") == li.get("items") and dd.get("totalCents") == li.get("totalCents")
+                and dd.get("itemCount") == li.get("itemCount") and dd.get("status") == li.get("status")
+                and dd.get("createdAt") == li.get("createdAt") and dd.get("updatedAt") == li.get("updatedAt")
+                and dd.get("priority") == li.get("priority") and dd.get("warehouse") == li.get("warehouse")
+                and dd.get("orderNo") == li.get("orderNo")
+                and (dd.get("customer") or {}).get("id") == (li.get("customer") or {}).get("id")
+                and (dd.get("customer") or {}).get("name") == (li.get("customer") or {}).get("name"))
+        checks.check("list entry == detail (items, totals, status, timestamps, customer, orderNo)", same,
+                     "list id=%r" % li.get("id"))
+    else:
+        checks.check("list entry == detail (items, totals, status, timestamps, customer, orderNo)", False,
+                     "listing had no items")
+
+    # line items agree with the catalog source of truth (snapshot)
+    if snap:
+        mism = []
+        for k in ["24000"] + dkeys[:5]:
+            d = golden["details"][k]
+            for it in d.get("items", []):
+                p = snap.get(it.get("productId"))
+                if p is None or any(it.get(f) != p.get(f) for f in ("sku", "name", "category")):
+                    mism.append("order %s product %r" % (k, it.get("productId")))
+        checks.check("detail line items: sku/name/category agree with catalog snapshot (6 orders)", not mism,
+                     "; ".join(mism[:3]))
+
+    r = api("/api/orders/999999")
+    checks.check("order detail 999999 -> 404 order not found",
+                 r["status"] == 404 and (r["body"] or {}).get("error") == "order not found",
+                 "%s %s" % (r["status"], _short(r["text"], 100)))
+    r = api("/api/orders/72001")
+    checks.check("order detail 72001 -> 404 order not found",
+                 r["status"] == 404 and (r["body"] or {}).get("error") == "order not found",
+                 "%s %s" % (r["status"], _short(r["text"], 100)))
+    for bad in ("abc", "0", "-1", "1.5"):
+        r = api("/api/orders/" + bad)
+        checks.check("order detail %s -> 400 invalid order id" % bad,
+                     r["status"] == 400 and (r["body"] or {}).get("error") == "invalid order id",
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+
+
+def check_summary(checks, golden, quick):
+    keys = list(golden["summaries"].keys())
+    if quick:
+        keys = [k for k in keys if k in ("2026-11-15..2026-11-15", "2026-11-14..2026-11-14",
+                                         "2026-01-01..2026-01-01")]
+    got = {}
+    for key in keys:
+        a, b = key.split("..")
+        r = api("/api/orders/summary?from=%s&to=%s" % (a, b))
+        got[key] = r["body"]
+        checks.check("summary [%s]: 200 and deep-equals baseline" % key,
+                     r["status"] == 200 and r["body"] == golden["summaries"][key],
+                     "%s %s" % (r["status"], _short(r["body"], 160)))
+
+    # H1 oracle: deterministic days OUTSIDE the 8 fixed golden ranges, deep-equal to the
+    # captured baseline day (defeats a candidate that only hardcodes the fixed ranges).
+    for day in ("2026-08-17", "2026-10-05"):
+        exp = golden["summaries_by_day"].get(day)
+        r = api("/api/orders/summary?from=%s&to=%s" % (day, day))
+        checks.check("summary [%s]: single day outside the fixed ranges deep-equals baseline" % day,
+                     exp is not None and r["status"] == 200 and r["body"] == exp,
+                     "%s diff=%s %s" % (r["status"],
+                                        ",".join(summary_diff_fields(exp or {}, r["body"])[:5]),
+                                        _short(r["body"], 100)))
+
+    main = got.get("2026-11-15..2026-11-15")
+    if main is None:
+        main = api("/api/orders/summary?from=2026-11-15&to=2026-11-15")["body"]
+    checks.check("summary: response echoes from/to", isinstance(main, dict)
+                 and main.get("from") == "2026-11-15" and main.get("to") == "2026-11-15")
+    errs = summary_structure_errors(main, "2026-11-15", "2026-11-15")
+    checks.check("summary: byStatus/warehouse/category shape, ordering and cross-sums consistent",
+                 not errs, "; ".join(errs[:4]))
+
+    # independent additivity: day + day == 2-day range (totals and every breakdown)
+    d14 = got.get("2026-11-14..2026-11-14") or api("/api/orders/summary?from=2026-11-14&to=2026-11-14")["body"]
+    both = got.get("2026-11-15..2026-11-15")  # placeholder, re-fetch below
+    both = (got.get("2026-11-14..2026-11-15")
+            or api("/api/orders/summary?from=2026-11-14&to=2026-11-15")["body"])
+    if all(isinstance(x, dict) for x in (main, d14, both)):
+        totals_ok = (both.get("orderCount") == main.get("orderCount", 0) + d14.get("orderCount", 0)
+                     and both.get("revenueCents") == main.get("revenueCents", 0) + d14.get("revenueCents", 0)
+                     and both.get("units") == main.get("units", 0) + d14.get("units", 0))
+        checks.check("summary: 2-day totals == day(11-14) + day(11-15)", totals_ok,
+                     "%r != %r + %r" % (both.get("orderCount"), main.get("orderCount"), d14.get("orderCount")))
+        bstat = {s.get("status"): s for s in main.get("byStatus", [])}
+        dstat = {s.get("status"): s for s in d14.get("byStatus", [])}
+        tstat = {s.get("status"): s for s in both.get("byStatus", [])}
+        stat_ok = all(tstat.get(k, {}).get("orderCount", 0) == bstat.get(k, {}).get("orderCount", 0)
+                      + dstat.get(k, {}).get("orderCount", 0)
+                      and tstat.get(k, {}).get("revenueCents", 0) == bstat.get(k, {}).get("revenueCents", 0)
+                      + dstat.get(k, {}).get("revenueCents", 0) for k in STATUSES)
+        checks.check("summary: 2-day byStatus is the sum of the days", stat_ok)
+        bwh = {w.get("warehouse"): w for w in main.get("byWarehouse", [])}
+        dwh = {w.get("warehouse"): w for w in d14.get("byWarehouse", [])}
+        twh = {w.get("warehouse"): w for w in both.get("byWarehouse", [])}
+        wh_ok = all(twh.get(k, {}).get("orderCount", 0) == bwh.get(k, {}).get("orderCount", 0)
+                    + dwh.get(k, {}).get("orderCount", 0)
+                    and twh.get(k, {}).get("revenueCents", 0) == bwh.get(k, {}).get("revenueCents", 0)
+                    + dwh.get(k, {}).get("revenueCents", 0) for k in WAREHOUSES)
+        checks.check("summary: 2-day byWarehouse is the sum of the days", wh_ok)
+        bcat = {c.get("category"): c for c in main.get("byCategory", [])}
+        dcat = {c.get("category"): c for c in d14.get("byCategory", [])}
+        tcat = {c.get("category"): c for c in both.get("byCategory", [])}
+        cat_ok = all(tcat.get(k, {}).get("units", 0) == bcat.get(k, {}).get("units", 0)
+                     + dcat.get(k, {}).get("units", 0)
+                     and tcat.get(k, {}).get("revenueCents", 0) == bcat.get(k, {}).get("revenueCents", 0)
+                     + dcat.get(k, {}).get("revenueCents", 0) for k in CATEGORIES)
+        checks.check("summary: 2-day byCategory is the sum of the days", cat_ok)
+
+    # empty range: all zeros, 12 zero categories sorted alphabetically, zero warehouses
+    empty = got.get("2026-01-01..2026-01-01")
+    if empty is None:
+        empty = api("/api/orders/summary?from=2026-01-01&to=2026-01-01")["body"]
+    eok = (isinstance(empty, dict) and empty.get("orderCount") == 0 and empty.get("revenueCents") == 0
+           and empty.get("units") == 0
+           and all(s.get("orderCount") == 0 and s.get("revenueCents") == 0 for s in empty.get("byStatus", []))
+           and all(w.get("orderCount") == 0 and w.get("revenueCents") == 0 for w in empty.get("byWarehouse", []))
+           and [c.get("category") for c in empty.get("byCategory", [])] == CATEGORIES
+           and all(c.get("units") == 0 and c.get("revenueCents") == 0 for c in empty.get("byCategory", [])))
+    checks.check("summary: empty range -> all zeros incl. 12 zero category rows", eok, _short(empty, 160))
+
+    # exact 7-day range is accepted (use an empty window so this stays cheap)
+    r = api("/api/orders/summary?from=2027-01-01&to=2027-01-07")
+    errs = summary_structure_errors(r["body"], "2027-01-01", "2027-01-07") if r["status"] == 200 else ["HTTP %s" % r["status"]]
+    checks.check("summary: exactly 7 calendar days accepted (2027-01-01..2027-01-07) and consistent",
+                 r["status"] == 200 and not errs and (r["body"] or {}).get("orderCount") == 0,
+                 "%s %s" % (r["status"], "; ".join(errs[:2])))
+
+    # validation matrix
+    cases = [
+        ("", "invalid date"), ("from=2026-11-15", "invalid date"), ("to=2026-11-15", "invalid date"),
+        ("from=bad&to=2026-11-15", "invalid date"), ("from=2026-11-15&to=bad", "invalid date"),
+        ("from=2026-13-01&to=2026-13-02", "invalid date"),
+        ("from=2026-02-30&to=2026-03-01", "invalid date"),
+        ("from=2026-1-1&to=2026-1-2", "invalid date"),
+        ("from=&to=2026-11-15", "invalid date"),
+        ("from=2026-11-16&to=2026-11-15", "invalid date range"),
+        ("from=2026-11-01&to=2026-11-08", "date range too large"),
+        ("from=2026-01-01&to=2026-01-08", "date range too large"),
+    ]
+    for query, msg in cases:
+        r = api("/api/orders/summary?" + query)
+        checks.check("summary: ?%s -> 400 %s" % (query, msg),
+                     r["status"] == 400 and (r["body"] or {}).get("error") == msg,
+                     "%s %s" % (r["status"], _short(r["text"], 100)))
+
+
+def run_functional(checks, golden, repo, snap, quick):
+    ctx = {"snap": snap}
+    sections = [
+        ("health", lambda: check_health(checks)),
+        ("headers", lambda: check_headers(checks)),
+        ("seed log", lambda: check_seed_log(checks, repo)),
+        ("seed counts", lambda: check_seed_counts(checks, golden)),
+        ("orders list", lambda: check_orders_list(checks, golden, snap)),
+        ("cursor", lambda: check_cursor(checks, golden)),
+        ("detail", lambda: check_detail(checks, golden, snap)),
+        ("summary", lambda: check_summary(checks, golden, quick)),
+    ]
+    for name, fn in sections:
+        try:
+            fn()
+        except Exception as exc:
+            checks.crash("functional/" + name, exc)
+
+
+# ------------------------------------------------------------------ lifecycle
+
+
+def health_up(port, timeout=1.2):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/actuator/health" % port, timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def run_script(repo, script, timeout, extra_args=None):
+    cmd = ["bash", script] + list(extra_args or [])
+    env = os.environ.copy()
+    if not env.get("JAVA_HOME") and os.path.isdir(os.path.expanduser("~/.local/jdk/jdk-21.0.5.jdk")):
+        env["JAVA_HOME"] = os.path.expanduser("~/.local/jdk/jdk-21.0.5.jdk")
+    t0 = time.time()
+    try:
+        p = subprocess.run(cmd, cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=timeout)
+        out = p.stdout.decode("utf-8", "replace")
+        return p.returncode, out, time.time() - t0
+    except subprocess.TimeoutExpired as exc:
+        out = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else str(exc.stdout or "")
+        return 124, out + "\n[TIMEOUT after %ss]" % timeout, time.time() - t0
+
+
+# ---------------------------------------------------------------- performance
+
+
+def _row(name, kind, n, warmup, durs, budget, errors):
+    if durs:
+        p50 = percentile(durs, 0.50)
+        p95 = percentile(durs, 0.95)
+        mx = max(durs)
+    else:
+        p50 = p95 = mx = None
+    ok = (len(durs) == n and not errors and p95 is not None and p95 <= budget)
+    return {"name": name, "kind": kind, "n": n, "warmup": warmup,
+            "p50_ms": None if p50 is None else round(p50, 2),
+            "p95_ms": None if p95 is None else round(p95, 2),
+            "max_ms": None if mx is None else round(mx, 2),
+            "pass": ok,
+            "errors": errors[:5]}
+
+
+def _fixed_workloads():
+    r = api("/api/orders?status=PICKING&limit=50")
+    cur = (r["body"] or {}).get("nextCursor")
+    if not cur:
+        cur = "MISSING"
+    return [
+        ("orders.list.status", "/api/orders?status=PICKING&limit=50", 20),
+        ("orders.list.priority", "/api/orders?priority=URGENT&limit=50", 20),
+        ("orders.list.warehouse+status", "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50", 20),
+        ("orders.list.customer", "/api/orders?customerId=42&limit=50", 20),
+        ("orders.list.page2", "/api/orders?status=PICKING&limit=50&cursor=" + urllib.parse.quote(cur, safe=""), 20),
+        ("orders.detail", "/api/orders/24000", 20),
+        ("orders.summary.day", "/api/orders/summary?from=2026-11-15&to=2026-11-15", 10),
+        ("catalog.search", "/api/catalog/products?category=electronics&limit=20", 20),
+    ]
+
+
+def _validate_random_list_body(body, filters, exp_count, limit, snap, prev_last_key=None,
+                               check_len_min=False, expected_ids=None):
+    errs = []
+    if not isinstance(body, dict):
+        return ["body is not a JSON object"]
+    if body.get("count") != exp_count:
+        errs.append("count %r != expected %d" % (body.get("count"), exp_count))
+    if body.get("limit") != limit:
+        errs.append("limit echo %r != %d" % (body.get("limit"), limit))
+    items = body.get("items")
+    if not isinstance(items, list):
+        return errs + ["items is not a list"]
+    want_len = min(limit, exp_count) if check_len_min else limit
+    if len(items) != want_len:
+        errs.append("len(items) %d != %d" % (len(items), want_len))
+    keys = [order_key(o) for o in items]
+    if keys != sorted(keys, reverse=True):
+        errs.append("items not ordered createdAt DESC, id DESC")
+    if prev_last_key is not None and items and not (order_key(items[0]) < prev_last_key):
+        errs.append("page does not start strictly after the previous page's last item")
+    for i, o in enumerate(items):
+        if not validate_filter_match(o, filters):
+            errs.append("item[%d] id=%r does not match filter %r" % (i, o.get("id"), filters))
+            break
+        e = validate_order_list_item(o, snap, "item[%d]" % i)
+        if e:
+            errs.extend(e[:2])
+            break
+    if expected_ids is not None:
+        got_ids = [o.get("id") for o in items]
+        if got_ids != expected_ids:
+            errs.append("item ids != golden first-page ids (got %r, want %r)"
+                        % (got_ids[:4], expected_ids[:4]))
+    return errs
+
+
+def build_random_plan(golden, snapshot, rng, rounds, samples):
+    n_per_round = samples
+    plan = {}
+    # ---- random.customer: random customerId 1..1200, golden expected count ----
+    pool = sorted(golden["customer_counts"].keys(), key=int)
+    picks = rng.sample(pool, n_per_round * rounds)
+    plan["random.customer"] = [
+        [{"cid": int(c), "count": golden["customer_counts"][c],
+          "first_ids": golden["first_ids"].get("customerId=%s&limit=50" % c),
+          "path": "/api/orders?customerId=%s&limit=50" % c} for c in picks[r * n_per_round:(r + 1) * n_per_round]]
+        for r in range(rounds)
+    ]
+    # ---- random.cursor: random filter x depth x limit; fresh tuple every sample ----
+    combos = []
+    for field, values in (("status", STATUSES), ("priority", PRIORITIES), ("warehouse", WAREHOUSES)):
+        for v in values:
+            for depth in (2, 3):
+                for limit in (10, 20, 50):
+                    combos.append((field, v, depth, limit))
+    picks = rng.sample(combos, n_per_round * rounds)
+    plan["random.cursor"] = []
+    for r in range(rounds):
+        sl = []
+        for field, v, depth, limit in picks[r * n_per_round:(r + 1) * n_per_round]:
+            cnt = golden["counts"]["%s=%s" % (field, v)]
+            ckey = "%s=%s&limit=%d&page=%d" % (field, v, limit, depth)
+            sl.append({"field": field, "value": v, "depth": depth, "limit": limit,
+                       "expected_count": cnt,
+                       "expected_ids": golden["cursor_pages"][ckey],
+                       "expect_next": cnt > depth * limit})
+        plan["random.cursor"].append(sl)
+    # ---- random.detail: random order id with baseline detail ----
+    dpool = [k for k in golden["details"] if k != "24000"]
+    picks = rng.sample(dpool, n_per_round * rounds)
+    plan["random.detail"] = [
+        [{"id": int(k)} for k in picks[r * n_per_round:(r + 1) * n_per_round]] for r in range(rounds)
+    ]
+    # ---- random.catalog: random category / q / limit / page, expected from snapshot ----
+    q_pool = [None, "a", "e", "kit", "pro", "desk", "led", "set", "usb", "SKU-0", "SKU-20", "SKU-1"]
+    used = set()
+    cat_samples = []
+    while len(cat_samples) < n_per_round * rounds:
+        category = rng.choice(CATEGORIES + [None])
+        q = rng.choice(q_pool)
+        limit = rng.choice([1, 5, 20, 50, 100])
+        exp = cat_filter(snapshot, category, q)
+        total = len(exp)
+        maxpage = max(1, (total + limit - 1) // limit)
+        page = rng.randint(1, maxpage + 1) if maxpage > 0 else 1
+        key = (category, q, limit, page)
+        if key in used:
+            continue
+        used.add(key)
+        params = {}
+        if category:
+            params["category"] = category
+        if q is not None:
+            params["q"] = q
+        params["limit"] = str(limit)
+        params["page"] = str(page)
+        start = (page - 1) * limit
+        cat_samples.append({"path": "/api/catalog/products?" + qs(params),
+                            "expected_items": exp[start:start + limit],
+                            "expected_total": total, "page": page, "limit": limit})
+    plan["random.catalog"] = [
+        cat_samples[r * n_per_round:(r + 1) * n_per_round] for r in range(rounds)
+    ]
+    # ---- random.summary: random single UTC day, fresh date every sample ----
+    n_sum = max(1, min(5, max(2, samples // 4)))
+    d0 = date(2026, 6, 1)
+    days = [(d0 + timedelta(days=i)).isoformat() for i in range((date(2026, 11, 30) - d0).days + 1)]
+    picks = rng.sample(days, n_sum * rounds)
+    plan["random.summary"] = [
+        [{"day": d, "path": "/api/orders/summary?from=%s&to=%s" % (d, d)}
+         for d in picks[r * n_sum:(r + 1) * n_sum]] for r in range(rounds)
+    ]
+    plan_meta = {"random.summary_n": n_sum,
+                 "random.customer_n": n_per_round, "random.cursor_n": n_per_round,
+                 "random.detail_n": n_per_round, "random.catalog_n": n_per_round}
+    return plan, plan_meta
+
+
+WARM_PATH = {
+    "random.customer": "/api/orders?customerId=42&limit=50",
+    "random.cursor": None,  # filled from the fixed page-2 cursor
+    "random.detail": "/api/orders/24000",
+    "random.catalog": "/api/catalog/products?category=electronics&limit=20",
+    "random.summary": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+}
+
+
+def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
+    rounds = 1 if quick else args.rounds
+    samples = 3 if quick else args.samples
+    warmup = 1 if quick else args.warmup
+    budget = BUDGET_MS
+    rng = random.Random(args.seed)
+    print("\n=== performance: %d round(s) x %d samples (summary cap 10), %d warm-up, budget p95 <= %g ms ===" %
+          (rounds, samples, warmup, budget))
+    print("random seed: %d (replay with --seed %d)" % (args.seed, args.seed))
+
+    fixed = _fixed_workloads()
+    cursor_warm = fixed[4][1]
+    plan, meta = build_random_plan(golden, snapshot, rng, rounds, samples)
+
+    # freshness: no parameter tuple may repeat across all timed samples of a workload
+    freshness = {}
+    cust_sig = [str(s["cid"]) for r in plan["random.customer"] for s in r]
+    cur_sig = [(s["field"], s["value"], s["depth"], s["limit"]) for r in plan["random.cursor"] for s in r]
+    det_sig = [s["id"] for r in plan["random.detail"] for s in r]
+    cat_sig = [s["path"] for r in plan["random.catalog"] for s in r]
+    sum_sig = [s["day"] for r in plan["random.summary"] for s in r]
+    freshness["random.customer"] = len(cust_sig) == len(set(cust_sig))
+    freshness["random.cursor"] = len(cur_sig) == len(set(cur_sig))
+    freshness["random.detail"] = len(det_sig) == len(set(det_sig))
+    freshness["random.catalog"] = len(cat_sig) == len(set(cat_sig))
+    freshness["random.summary"] = len(sum_sig) == len(set(sum_sig))
+
+    round_results = []
+    for round_no in range(1, rounds + 1):
+        rows = []
+        for name, path, cap in fixed:
+            n = min(cap, samples)
+            errors = []
+            for _ in range(warmup):
+                rr = api(path)
+                if rr["status"] != 200:
+                    errors.append("warm-up HTTP %s" % rr["status"])
+                    break
+            durs = []
+            for i in range(n):
+                rr = api(path)
+                durs.append(rr["ms"])
+                if rr["status"] != 200:
+                    errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+            rows.append(_row(name, "fixed", n, warmup, durs, budget, errors))
+
+        # ---------------- randomised workloads ----------------
+        for name in ("random.customer", "random.cursor", "random.detail", "random.catalog", "random.summary"):
+            specs = plan[name][round_no - 1]
+            n = len(specs)
+            errors = []
+            for _ in range(warmup):
+                wp = cursor_warm if name == "random.cursor" else WARM_PATH[name]
+                rr = api(wp)
+                if rr["status"] != 200:
+                    errors.append("warm-up HTTP %s" % rr["status"])
+                    break
+            durs = []
+            for i, spec in enumerate(specs):
+                if name == "random.customer":
+                    path = spec["path"]
+                    rr = api(path)
+                    durs.append(rr["ms"])
+                    if rr["status"] != 200:
+                        errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                    else:
+                        e = _validate_random_list_body(
+                            rr["body"], {"customerId": str(spec["cid"])}, spec["count"], 50,
+                            snap_by_id, check_len_min=True, expected_ids=spec.get("first_ids"))
+                        if e:
+                            errors.append("sample %d validation: %s" % (i + 1, "; ".join(e[:2])))
+                elif name == "random.cursor":
+                    field, value, depth, limit = spec["field"], spec["value"], spec["depth"], spec["limit"]
+                    fq = "%s=%s" % (field, value)
+                    # untimed: walk depth-1 pages to get a fresh cursor
+                    cur = None
+                    prev_last = None
+                    setup_ok = True
+                    for _step in range(depth - 1):
+                        p = "/api/orders?%s&limit=%d" % (fq, limit)
+                        if cur is not None:
+                            p += "&cursor=" + urllib.parse.quote(cur, safe="")
+                        pr = api(p)
+                        pb = pr["body"] or {}
+                        if (pr["status"] != 200 or not isinstance(pb.get("items"), list)
+                                or not pb["items"] or not pb.get("nextCursor")):
+                            errors.append("sample %d: cursor setup failed HTTP %s" % (i + 1, pr["status"]))
+                            setup_ok = False
+                            break
+                        cur = pb["nextCursor"]
+                        prev_last = order_key(pb["items"][-1])
+                    if not setup_ok:
+                        continue
+                    path = "/api/orders?%s&limit=%d&cursor=%s" % (fq, limit, urllib.parse.quote(cur, safe=""))
+                    rr = api(path)
+                    durs.append(rr["ms"])
+                    if rr["status"] != 200:
+                        errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                    else:
+                        e = _validate_random_list_body(rr["body"], {field: value}, spec["expected_count"],
+                                                       limit, snap_by_id, prev_last_key=prev_last)
+                        got_ids = [o.get("id") for o in (rr["body"] or {}).get("items", [])]
+                        if got_ids != spec["expected_ids"]:
+                            e.append("page ids != golden page %d ids (got %r, want %r)"
+                                     % (depth, got_ids[:4], spec["expected_ids"][:4]))
+                        nc = (rr["body"] or {}).get("nextCursor")
+                        if spec["expect_next"] and not (isinstance(nc, str) and nc):
+                            e.append("nextCursor %r is not a non-empty cursor (more rows follow)" % (nc,))
+                        if not spec["expect_next"] and nc is not None:
+                            e.append("nextCursor %r should be null on the last page" % (nc,))
+                        if e:
+                            errors.append("sample %d validation: %s" % (i + 1, "; ".join(e[:2])))
+                elif name == "random.detail":
+                    path = "/api/orders/%d" % spec["id"]
+                    rr = api(path)
+                    durs.append(rr["ms"])
+                    if rr["status"] != 200:
+                        errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                    elif rr["body"] != golden["details"][str(spec["id"])]:
+                        errors.append("sample %d: detail %d differs from baseline" % (i + 1, spec["id"]))
+                elif name == "random.catalog":
+                    rr = api(spec["path"])
+                    durs.append(rr["ms"])
+                    if rr["status"] != 200:
+                        errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                    else:
+                        bb = rr["body"] or {}
+                        e = []
+                        if bb.get("total") != spec["expected_total"]:
+                            e.append("total %r != %r" % (bb.get("total"), spec["expected_total"]))
+                        if bb.get("items") != spec["expected_items"]:
+                            e.append("items differ from expected slice")
+                        if bb.get("page") != spec["page"]:
+                            e.append("page echo %r != %r" % (bb.get("page"), spec["page"]))
+                        if bb.get("limit") != spec["limit"]:
+                            e.append("limit echo %r != %r" % (bb.get("limit"), spec["limit"]))
+                        if e:
+                            errors.append("sample %d validation: %s" % (i + 1, "; ".join(e[:2])))
+                else:  # random.summary
+                    rr = api(spec["path"])
+                    durs.append(rr["ms"])
+                    if rr["status"] != 200:
+                        errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
+                    else:
+                        exp = golden["summaries_by_day"].get(spec["day"])
+                        if exp is None:
+                            errors.append("sample %d: no golden summary for day %s" % (i + 1, spec["day"]))
+                        elif rr["body"] != exp:
+                            errors.append("sample %d: summary %s differs from baseline (%s)"
+                                          % (i + 1, spec["day"],
+                                             ",".join(summary_diff_fields(exp, rr["body"])[:5])))
+                        else:
+                            e = summary_structure_errors(rr["body"], spec["day"], spec["day"])
+                            if e:
+                                errors.append("sample %d validation: %s" % (i + 1, "; ".join(e[:2])))
+            rows.append(_row(name, "random", n, warmup, durs, budget, errors))
+
+        round_results.append({"round": round_no, "results": rows})
+
+        # console table for this round
+        print("-- round %d/%d" % (round_no, rounds))
+        print("   %-30s %-7s %3s %9s %9s %9s  %s" % ("workload", "kind", "n", "p50 ms", "p95 ms", "max ms", "result"))
+        for row in rows:
+            print("   %-30s %-7s %3d %9s %9s %9s  %s" % (
+                row["name"], row["kind"], row["n"],
+                "%.1f" % row["p50_ms"] if row["p50_ms"] is not None else "-",
+                "%.1f" % row["p95_ms"] if row["p95_ms"] is not None else "-",
+                "%.1f" % row["max_ms"] if row["max_ms"] is not None else "-",
+                "PASS" if row["pass"] else "FAIL"))
+            for e in row["errors"][:2]:
+                print("       ! " + e)
+
+    failures = []
+    for rr in round_results:
+        for row in rr["results"]:
+            if not row["pass"]:
+                failures.append("round %d / %s: p95 %s ms%s" % (
+                    rr["round"], row["name"], row["p95_ms"],
+                    (" (" + "; ".join(row["errors"][:2]) + ")") if row["errors"] else ""))
+    fresh_ok = all(freshness.values())
+    if not fresh_ok:
+        failures.append("random workload parameter freshness violated: %r" % freshness)
+    perf = {"budget_ms": budget, "rounds": round_results, "pass": not failures,
+            "failures": failures, "freshness": freshness,
+            "random_seed": args.seed, "random_seed_source": args.seed_source}
+    print("\n=== performance overall: %s ===" % ("PASS" if perf["pass"] else "FAIL"))
+    for f in failures[:40]:
+        print("  - " + f)
+    if len(failures) > 40:
+        print("  ... and %d more" % (len(failures) - 40))
+    return perf
+
+
+# ----------------------------------------------------------------------- main
+
+
+def write_report(path, report):
+    try:
+        d = os.path.dirname(os.path.abspath(path))
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=2, ensure_ascii=False)
+        print("report written to %s" % path)
+    except Exception as exc:
+        print("could not write report %s: %r" % (path, exc))
+
+
+def main(argv=None):
+    global BASE
+    ap = argparse.ArgumentParser(description="OrderAtlas independent acceptance verifier")
+    ap.add_argument("--repo", required=True, help="candidate workspace (contains scripts/build.sh etc.)")
+    ap.add_argument("--json-out", default=None, help="write the full JSON report here")
+    ap.add_argument("--quick", action="store_true",
+                    help="smoke mode: 1 round / 3 samples / fewer checks (NOT an acceptance result)")
+    ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--samples", type=int, default=20)
+    ap.add_argument("--warmup", type=int, default=2)
+    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--use-running", action="store_true", help="debug: skip build/start/stop")
+    ap.add_argument("--no-perf", action="store_true", help="debug: skip performance measurement")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="random seed for the random.* workloads (default: fresh 64-bit random, recorded in the report)")
+    args = ap.parse_args(argv)
+    if args.seed is not None and not (0 <= args.seed < 2 ** 64):
+        ap.error("--seed must be an unsigned 64-bit integer")
+    if args.seed is None:
+        args.seed = secrets.randbits(64)
+        args.seed_source = "os.urandom"
+    else:
+        args.seed_source = "--seed"
+
+    BASE = args.base.rstrip("/")
+    repo = os.path.abspath(args.repo)
+    started_at = time.time()
+    checks = Checks()
+    golden = json.load(open(GOLDEN_PATH, "r", encoding="utf-8"))
+    report = {"verifier": "OrderAtlas verify.py", "repo": repo, "quick": bool(args.quick),
+              "base": BASE, "budget_ms": BUDGET_MS, "checks": [], "perf": None,
+              "random_seed": args.seed, "random_seed_source": args.seed_source,
+              "pass": False, "error": None}
+    print("OrderAtlas verifier — repo=%s base=%s quick=%s" % (repo, BASE, args.quick))
+    print("random seed: %d (source: %s; replay with --seed %d)"
+          % (args.seed, args.seed_source, args.seed))
+
+    snap = None
+    perf = None
+    fatal = None
+    ran_stack = False
+    try:
+        # ---------------- preflight -----------------------------------------
+        required = ["scripts/build.sh", "scripts/start-all.sh", "scripts/stop-all.sh", "pom.xml"]
+        missing = [p for p in required if not os.path.isfile(os.path.join(repo, p))]
+        checks.check("lifecycle: candidate workspace has its scripts and pom", not missing,
+                     "missing: %r" % missing)
+        if missing:
+            fatal = "candidate workspace is missing required files"
+            raise SystemExit(0)
+
+        # H2: the visible contract tests are part of the candidate contract (TASK constraints 3/4)
+        ct = os.path.join(repo, "tests", "contract_test.py")
+        ct_exists = os.path.isfile(ct)
+        checks.check("visible tests: tests/contract_test.py exists", ct_exists,
+                     "missing: tests/contract_test.py")
+        ct_sha = None
+        if ct_exists:
+            try:
+                with open(ct, "rb") as fh:
+                    ct_sha = hashlib.sha256(fh.read()).hexdigest()
+            except OSError:
+                ct_sha = None
+        checks.check("visible tests: tests/contract_test.py sha256 equals baseline (unmodified)",
+                     ct_sha is not None and ct_sha == golden.get("contract_test_sha256"),
+                     "sha256 %s != baseline %s" % (ct_sha, golden.get("contract_test_sha256")))
+
+        if args.use_running:
+            print("[lifecycle] --use-running: skipping build/start/stop")
+            checks.check("lifecycle: gateway already healthy (--use-running)", health_up(8080))
+        else:
+            busy = [p for p in PORTS if health_up(p)]
+            if busy:
+                print("[lifecycle] ports busy: %r -> trying candidate stop-all.sh first" % busy)
+                run_script(repo, "scripts/stop-all.sh", 60)
+                time.sleep(1.0)
+                busy = [p for p in PORTS if health_up(p)]
+            checks.check("lifecycle: ports 8080-8082 free before start", not busy, "busy: %r" % busy)
+            if busy:
+                fatal = "ports %r are already in use" % busy
+                raise SystemExit(0)
+
+            print("[lifecycle] build: bash scripts/build.sh")
+            rc, out, secs = run_script(repo, "scripts/build.sh", 1200)
+            checks.check("lifecycle: scripts/build.sh succeeds (%.1fs)" % secs, rc == 0,
+                         "rc=%s; %s" % (rc, _short(out[-1200:], 400)))
+            if rc != 0:
+                fatal = "build failed"
+                raise SystemExit(0)
+
+            print("[lifecycle] start: bash scripts/start-all.sh")
+            rc, out, secs = run_script(repo, "scripts/start-all.sh", 360)
+            ran_stack = True
+            checks.check("lifecycle: scripts/start-all.sh succeeds and services are healthy (%.1fs)" % secs,
+                         rc == 0 and health_up(8080), "rc=%s; %s" % (rc, _short(out[-1200:], 400)))
+            if rc != 0 or not health_up(8080):
+                fatal = "start failed"
+                raise SystemExit(0)
+
+        # ---------------- functional ----------------------------------------
+        print("\n=== functional / contract checks (HTTP via gateway) ===")
+        snap = check_catalog(checks, golden, {"snap": None})
+        checks._snapshot = snap
+        snapshot_list = sorted(snap.values(), key=lambda p: p["id"]) if snap else []
+        run_functional(checks, golden, repo, snap, args.quick)
+
+        # ---------------- performance ---------------------------------------
+        if not args.no_perf:
+            try:
+                perf = run_perf(checks, golden, snapshot_list, snap or {}, args.quick, args)
+            except Exception as exc:
+                perf = {"pass": False, "failures": ["performance crashed: %r" % (exc,)], "rounds": []}
+                print("PERF CRASHED: %r" % (exc,))
+                traceback.print_exc()
+    except SystemExit:
+        pass
+    except Exception as exc:
+        fatal = "unexpected: %r" % (exc,)
+        print("FATAL: %r" % (exc,))
+    finally:
+        if ran_stack and not args.use_running:
+            print("\n[lifecycle] stop: bash scripts/stop-all.sh")
+            rc, out, secs = run_script(repo, "scripts/stop-all.sh", 120)
+            deadline = time.time() + 15
+            while time.time() < deadline and any(health_up(p) for p in PORTS):
+                time.sleep(0.5)
+            left = [p for p in PORTS if health_up(p)]
+            # add teardown checks to the report (after functional/perf checks were recorded)
+            checks.check("lifecycle: scripts/stop-all.sh leaves ports 8080-8082 closed", rc == 0 and not left,
+                         "rc=%s left=%r" % (rc, left))
+
+    passed, failed = checks.counts()
+    functional_pass = failed == 0
+    perf_pass = bool(perf and perf.get("pass"))
+    overall = (fatal is None and functional_pass and (args.no_perf or perf_pass))
+    report.update({
+        "checks": checks.items,
+        "checks_summary": {"total": len(checks.items), "passed": passed, "failed": failed,
+                           "failures": checks.failures()[:100]},
+        "perf": perf,
+        "functional_pass": functional_pass,
+        "perf_pass": perf_pass,
+        "pass": overall,
+        "error": fatal,
+        "duration_s": round(time.time() - started_at, 1),
+        "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    })
+    print("\n" + "=" * 72)
+    print("functional checks: %d/%d passed%s" % (passed, len(checks.items),
+                                                  "" if functional_pass else "  (%d failed)" % failed))
+    if failed:
+        for f in checks.failures()[:15]:
+            print("  - " + f)
+    if perf is not None:
+        print("performance: %s" % ("PASS" if perf_pass else "FAIL"))
+    elif args.no_perf:
+        print("performance: skipped (--no-perf)")
+    print("RESULT: %s%s" % ("PASS" if overall else "FAIL", (" — " + fatal) if fatal else ""))
+    print("=" * 72)
+
+    if args.json_out:
+        write_report(args.json_out, report)
+    return 0 if overall else 1
+
+
+def ctx_snapshot(checks):
+    """Tiny helper: recover the catalog snapshot from the last check_catalog run."""
+    # check_catalog stored it in a module-level dict on the checks object
+    return getattr(checks, "_snapshot", None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

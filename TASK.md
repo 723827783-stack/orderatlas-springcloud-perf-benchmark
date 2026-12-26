@@ -10,7 +10,7 @@
 | **Visible contract tests** | [`initial/tests/contract_test.py`](initial/tests/contract_test.py) — 94 checks（starter 上全过） |
 | **Benchmark probe** | [`initial/scripts/bench.py`](initial/scripts/bench.py) |
 | **Seed** | `20261226`（H2 内存库，每次启动重建） |
-| **Reference solution / verifier / matrix / variants** | **阶段 2**（本快照未包含；见 § 交付状态） |
+| **Reference solution / verifier / matrix / variants** | [`solution/fix.patch`](solution/fix.patch) · [`verifier/`](verifier/) · [`matrix.md`](matrix.md) · [`variants/`](variants/) |
 | **License** | MIT — [`LICENSE`](LICENSE) · 来源说明 [`justification.md`](justification.md) |
 
 ## 交付状态
@@ -18,8 +18,17 @@
 * **阶段 1（本快照）**：题目设计、`initial/` 初始 workspace（可构建、可启动、功能正确但慢）、
   `initial/docs/API.md` 规范契约、`initial/README.md`、`TASK.md`、`PROMPT.md`、顶层 `README.md`、
   来源/许可说明 `justification.md` + `LICENSE`、初始实测（`verification-artifacts/`）。
-* **阶段 2（下一步）**：`solution/fix.patch` 参考解、独立 `verifier/`、`variants/`、`matrix.md` /
+* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **226 checks**，
+  含随机 fresh 参数 workload 与 183 天逐日 summary golden oracle）、`variants/`、`matrix.md` /
   `matrix-results.json`、`verification-log.txt`。
+* **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 226/226、3 轮 perf 全 PASS，3 个其它正确
+  variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（新增 `cheat_hardcode_summary`）；全部 report
+  与 console log 见 `verification-artifacts/`（`01`–`09`）。
+* **2026-12-26 review 加固（H1–H4）**：`random.summary` 从「只验结构」改为与
+  `golden.summaries_by_day`（2026-06-01..2026-11-30 全部 183 天，取自未修改 initial）deep-equal；
+  `random.customer` 比对 golden 首屏 ids；`random.cursor` 比对 golden 精确页切片与 nextCursor；
+  新增 `status+priority+warehouse` 完整游标 walk（limit=7，533 单，77 页）；`tests/contract_test.py`
+  存在 + sha256 gate；report 记录 `random_seed`，`--seed N` 可复现随机 workload。
 
 ## 背景
 
@@ -122,7 +131,7 @@ starter 是「能跑、功能对」的第一版实现，没有 `Thread.sleep` �
 所以 H2 不会替外键自动建索引 —— 缺失的索引是真的缺失。H2 内存库让每次重启都是干净、确定的
 初态，也避免了外部依赖。
 
-## 参考解方向（阶段 2 实现，见 `solution/fix.patch`）
+## 参考解（见 `solution/fix.patch`）
 
 * 为 `orders` 建复合索引覆盖过滤 + 排序组合（`status`、`priority`、`warehouse_code`、
   `customer_id`、`created_at`、`id`），并给 `order_items(order_id)`、`order_events(order_id)` 建索引；
@@ -134,7 +143,8 @@ starter 是「能跑、功能对」的第一版实现，没有 `Thread.sleep` �
 * summary 改成 SQL 聚合（同库内 `orders ⋈ order_items` 的 `GROUP BY status / warehouse_code /
   product_id`）+ 一次批量目录查询得到 product→category 映射。
 
-参考解实测数据、verifier 结果与 variants 矩阵在阶段 2 的 `matrix.md` 中（本快照尚未包含）。
+参考解实测数据、verifier 结果与 variants 矩阵见 [`matrix.md`](matrix.md)（机读版
+[`matrix-results.json`](matrix-results.json)，原始 report 在 `verification-artifacts/`）。
 
 ## 任务
 
@@ -150,7 +160,7 @@ starter 是「能跑、功能对」的第一版实现，没有 `Thread.sleep` �
 2. 实现方式自由：可改 schema / DDL / 索引 / 查询 / 视图 / 服务内部接口 / 缓存，契约不变即可。
    可以给服务新增不经 gateway 契约约束的内部 endpoint（例如批量查商品）。
 3. 不得删改 / 绕过 verifier 或可见测试；不得硬编码结果；不得跳过校验或过滤；返回内容必须与
-   无缓存时一致。
+   无缓存时一致。（verifier 会检查 `tests/contract_test.py` 存在且 sha256 与基线一致。）
 4. `python3 tests/contract_test.py` 的 94 个可见契约检查必须仍然全过。
 5. 不要修改种子数据的规模或 seed（72,000 orders / 287,899 items / 210,663 events / 1,200
    customers / 2,400 products，seed 20261226）。
@@ -183,7 +193,7 @@ starter 是「能跑、功能对」的第一版实现，没有 `Thread.sleep` �
 4. 不完整实现与规避测试不通过；不同正确实现均通过。
 5. 附来源与授权说明。
 
-（阶段 1 已交付 1 的题面/initial、2、5；参考解、verifier、variants、matrix 在阶段 2 补齐。）
+（阶段 1 交付题面 / initial / 来源；阶段 2–3 交付参考解、verifier、variants、matrix 与复验。）
 
 ## 运行 / 复现
 
@@ -216,4 +226,9 @@ python3 scripts/bench.py --json-out run/bench-initial.json
   来防止「按 URL 缓存整包响应」的取巧。
 * `detail` 与 `catalog.search` 在 starter 上已经达标（4–6 ms），留在预算里只是「不得回归」守卫。
 * `summary` 的 p95 用 10 个计时样本（其余 20 个）。
-* 本快照只含阶段 1：无 `solution/`、`verifier/`、`variants/`、`matrix.md`。
+* 本快照含阶段 1–3 全部交付：`initial/`、`solution/`、`verifier/`、`variants/`、`matrix.md`、
+  `matrix-results.json`、`verification-log.txt`。`verifier/golden.json` 现在含 183 天 summary
+  逐日真值（约 575 KB）。
+* 已知局限：`random.summary` 的日期池就是数据窗口 2026-06-01..2026-11-30 的 183 天，已全部进入
+  golden；窗口外的日期（如 2027 年）只验结构（全零 + 形状），因为无数据可作 oracle。
+  随机 workload 的 seed 记录在每份 report 的 `random_seed` 字段，复现时传 `--seed <值>`。

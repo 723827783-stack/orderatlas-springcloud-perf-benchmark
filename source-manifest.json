@@ -1,0 +1,555 @@
+{
+  "schema": "orderatlas-source-manifest/1",
+  "project": "clawhunt-19002-orderatlas",
+  "problem": "ClawHunt #19002 \u2014 OrderAtlas: Spring Cloud microservice order-fulfilment API performance optimisation (Java 21 \u00b7 Spring Boot 3.3.5 \u00b7 Spring Cloud 2023.0.3 \u00b7 H2)",
+  "repository": "https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark",
+  "generated_at": "2026-12-26T02:40:08Z",
+  "license": "MIT",
+  "license_file": "LICENSE",
+  "copyright": "Copyright (c) 2026 OrderAtlas Benchmark Authors",
+  "origin": "original-synthetic",
+  "provenance": "All source code, tests, documentation and synthetic data in this repository were written from scratch for this benchmark item (ClawHunt #19002). No third-party code or data was copied or vendored. No real production data, personal data, credentials or private information is included. Released under the MIT License.",
+  "excluded_from_manifest": {
+    "patterns": [
+      "initial/*/target/*",
+      "initial/run/*",
+      "matrix-results.json",
+      "solution/bench-3rounds.json",
+      "solution/verifier-report.json",
+      "source-manifest.json",
+      "verification-artifacts/*.json",
+      "verification-artifacts/*.log",
+      "verification-artifacts/*.txt",
+      "verification-log.txt",
+      "verifier/initial-report.json",
+      "verifier/initial-run.txt"
+    ],
+    "reason": "source-manifest.json is the manifest itself; verification-log.txt, verification-artifacts/*.json|*.log|*.txt and matrix-results.json are generated evidence reproducible by re-running verifier/verify.py; verifier/initial-report.json + verifier/initial-run.txt are the baseline-run report (byte-identical copies live in verification-artifacts/); solution/verifier-report.json and solution/bench-3rounds.json are measurement outputs reproducible by re-running the verifier / bench.py; initial/*/target/* are Maven build outputs and initial/run/* is local runtime state (logs, pids) \u2014 both already listed in .gitignore; .git/.venv/.idea/.vscode/__pycache__ and *.pyc/.DS_Store are local artefacts. None of the excluded files are authored source: every authored file is listed above."
+  },
+  "file_count": 87,
+  "total_bytes": 1155121,
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "f58acace30ed95f93077d31922845dd3a31a9ab996857be6f0a95b8e41548827",
+      "size": 160,
+      "role": "docs"
+    },
+    {
+      "path": "BUYER_START_HERE.md",
+      "sha256": "de3d6ed73f95b3f8169a3c33e5976719142673da20f4d9a55b5e57f6c21a72c0",
+      "size": 12365,
+      "role": "docs"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "b3ab4fc4c67c8c66a56a9203728709ca1fe7bfeb06e9a86eacadaa7ac8f50e95",
+      "size": 1085,
+      "role": "docs"
+    },
+    {
+      "path": "PROMPT.md",
+      "sha256": "325aaf74245889cf81ba700b508201a2970b33126ce57ef6f38ccac0e7451202",
+      "size": 5950,
+      "role": "docs"
+    },
+    {
+      "path": "README.md",
+      "sha256": "6252d381f2efe952398832f4bebe6d864b1ed665d174ae1c5e671cd95d88d470",
+      "size": 7113,
+      "role": "docs"
+    },
+    {
+      "path": "TASK.md",
+      "sha256": "f1abb6a4f241697dfbd2bcb9040ceb417a5b27d6f495051a8f28f04cb8ccc019",
+      "size": 15897,
+      "role": "docs"
+    },
+    {
+      "path": "initial/README.md",
+      "sha256": "fc672a646ea66aa30be706a6319e6fe36e030138db9fb62542e8bb50ce804131",
+      "size": 3172,
+      "role": "docs"
+    },
+    {
+      "path": "initial/catalog-service/pom.xml",
+      "sha256": "49f8de7ed241ef91b2de1e0b3edcfd68513575b4580679395dd1a2fe15b18adb",
+      "size": 1489,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/CatalogServiceApplication.java",
+      "sha256": "339c22543f7fbce3ee4e26c0acdf4fdafff0455a51a1d70ea2dfd9515af2e895",
+      "size": 435,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/domain/Product.java",
+      "sha256": "226db0eb94d0a2189c4cfe8249dc87dd1e920151aa2c718e9c985ffdb79fc8d4",
+      "size": 2292,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/CategoriesResponse.java",
+      "sha256": "79a2eacfa6d79025d2586f3df82ae9864fa57efed35b5b56c2dc5e064b13be00",
+      "size": 130,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/CategoryCount.java",
+      "sha256": "a9cb8657b75791d8f776c79f79b4a9a2fad5baf7243094d75124ebcabe4e091f",
+      "size": 101,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductPage.java",
+      "sha256": "68694fd09697ae6e477236d5672c7f9f199e250d7e0be5a2471f87e83fa555dc",
+      "size": 149,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductView.java",
+      "sha256": "9e8c34c9b9b62cb45b4c2be80bfad736c146138b7cfdd77ecbb1084d462e7e40",
+      "size": 726,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/repo/ProductRepository.java",
+      "sha256": "f8cdeb5508aea354e6af44f547f67b81eac8b9d99f6a62d5606c7a86eb566fa9",
+      "size": 223,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/seed/CatalogSeeder.java",
+      "sha256": "2253f78fb2d57af8917c5aa2199cc2fa511cad1d9efea60c3cd85a343b3ec7f1",
+      "size": 4729,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/service/CatalogQueryService.java",
+      "sha256": "ed5ab9b9743eb16e91dfffd7f2900b5a08bbba8fa6f4ada1e657ecb4605c9dcb",
+      "size": 4731,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/web/ApiException.java",
+      "sha256": "c7aa3692330107a37aa1c8a38097e47c23279ed263b700d50c4b66a37c9f7563",
+      "size": 375,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/web/ApiExceptionHandler.java",
+      "sha256": "7999effbb308f32f75f0528ea36fd6ccf0b713061b78be905b5d85221d14e161",
+      "size": 545,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/java/com/orderatlas/catalog/web/CatalogController.java",
+      "sha256": "04412e7d9ac4d298845787c2de0cf53048a16ade8603478085b09a576d05a7f8",
+      "size": 1541,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/catalog-service/src/main/resources/application.yml",
+      "sha256": "44386c15837bef6067ae3273780cd19b33dac361e14b7cd043549a2e2ae72a27",
+      "size": 609,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/docs/API.md",
+      "sha256": "6ceb10a598dc76dddf67d00212b55879dbb1104dd407c1ba1de0c904cdbc6955",
+      "size": 12824,
+      "role": "docs"
+    },
+    {
+      "path": "initial/gateway/pom.xml",
+      "sha256": "21b307c3404a15a2a45e5d92bd6a6a2b5418090cb7d7992eddb036dec1151490",
+      "size": 1321,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/gateway/src/main/java/com/orderatlas/gateway/GatewayApplication.java",
+      "sha256": "ae7b567cc7ff5ec2928777a200ff89be13768b05787a5556f92623cbe24624ac",
+      "size": 616,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/gateway/src/main/resources/application.yml",
+      "sha256": "b630ee3869a81c639e8629f28cfe665928448df1ddb482ae7a9bd6c995a29131",
+      "size": 884,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/pom.xml",
+      "sha256": "e200684a2b24b77d71977e793b0fd0d93d14aff262221a814880dc5868e91fe5",
+      "size": 1824,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/OrderServiceApplication.java",
+      "sha256": "e632c22220e3661142554f6fce0f97008e5e37fe1d880a8bd35c198f5f1fa121",
+      "size": 508,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/client/CatalogClient.java",
+      "sha256": "e9cd68a56e073dbda454c9befdaa5d4f6298866284148034d878e24738613cd1",
+      "size": 1201,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/client/dto/CatalogCategories.java",
+      "sha256": "d0451ba6b00df130e805987c2f0d187e64b2f70308cf2d338a84002cec2e784f",
+      "size": 136,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/client/dto/CatalogCategory.java",
+      "sha256": "57818722c1fe4818a35bf95d33f6e64f0d219f2f02fd3d9af31e04b03c5aa976",
+      "size": 108,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/client/dto/CatalogProduct.java",
+      "sha256": "c4e858633e9f7be2277e49507ce0970fced7997e41a1afd9492842b37a629b01",
+      "size": 261,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/client/dto/CatalogProductPage.java",
+      "sha256": "650b263be9f28d6ff98263c13ed37963ed299c5598edc0ea2414912276fdd865",
+      "size": 164,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/domain/CustomerEntity.java",
+      "sha256": "694664fc44fcb3d2c063346b0174e866d515375ef4407ab5cee254718c6a99cb",
+      "size": 813,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/domain/OrderEntity.java",
+      "sha256": "873c6d673c5fb1f61e8482199c35c4d6d19d12dbd2138bb4edb0cebec6d16157",
+      "size": 2184,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/domain/OrderEventEntity.java",
+      "sha256": "469e4294d443f3caacefbc178b0db5b073d6f772745f17dc30a9285aff775da3",
+      "size": 1400,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/domain/OrderItemEntity.java",
+      "sha256": "116b4929abc17c09140ba97e691751fe44465621673e9271ab709cd0fc99fd2b",
+      "size": 1616,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/CategorySummary.java",
+      "sha256": "403029a5878418ec9caa25ccf3b5a9044dc89bf9a22d11f8868ea80b0ee8d867",
+      "size": 117,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/CustomerBrief.java",
+      "sha256": "461bf3bbf78ac99b9b4cb148adf39bdaaa78be0f8ccd708a4d5a38406b47911a",
+      "size": 89,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/CustomerDetail.java",
+      "sha256": "00b0d6dd47caff88f513540a8effa5abfcbe65bf4289105ce4f1fd60f5a9c3c1",
+      "size": 103,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/OrderDetailResponse.java",
+      "sha256": "85d235f922095eeef4617732b793187b8299e276e08e013f164cd527d99d3acf",
+      "size": 417,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/OrderEventView.java",
+      "sha256": "af61e2f28719336453764d9a1d964e0704e0532da179b8c65e974e9527952aeb",
+      "size": 124,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/OrderItemView.java",
+      "sha256": "a2e2edb47773ad703db874fb896a06b241d347a4a8651fd3a596e968b0125799",
+      "size": 236,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/OrderListItem.java",
+      "sha256": "6293a72924c8bdc0188248badf1adb71b34e2549c4ba20f7487bb313ffb78cf6",
+      "size": 373,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/OrderListResponse.java",
+      "sha256": "b98ec094b6c71ef98e45dfe0bc22a902bbc593dd949cb90c5d59b0ab6c324dec",
+      "size": 164,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/StatusSummary.java",
+      "sha256": "52697a9d4dd6504bcbca83e9c7e3aa31497ad366588b1d2e4cec5a6c41b2f5b5",
+      "size": 118,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/SummaryResponse.java",
+      "sha256": "e73ab18851cca359280f8bc7586d688258b65746b28ffebaa144b898c6fa9461",
+      "size": 330,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/dto/WarehouseSummary.java",
+      "sha256": "30907f83dcdbc65d635f0ac46f8ed18789c4d07f7ab818282564f4aff21580cd",
+      "size": 124,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/repo/CustomerRepository.java",
+      "sha256": "339203c2145216472a28b56ccb60d088cbdb9c305ecc5ba415ab1fc7f7834082",
+      "size": 234,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/repo/OrderEventRepository.java",
+      "sha256": "c0858a04ecedebdd061992f4695e6de9cc5f620014c8fbf9a7be7cb587bcb09a",
+      "size": 345,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/repo/OrderItemRepository.java",
+      "sha256": "623d4e3dc5a5bb21e5cdd13807d96e237fd44a0fff53f9e38bb348951e58fb46",
+      "size": 441,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/repo/OrderRepository.java",
+      "sha256": "277230edf7cd1bfa46459790f510e17a247e447b70081059366d51a2cd6db311",
+      "size": 754,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/seed/OrderDataSeeder.java",
+      "sha256": "2276be30d03739fb73273ffc7a4b66d4bece5a1c1a98bb66490d077137ff63ae",
+      "size": 8744,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/service/OrderQueryService.java",
+      "sha256": "48ead40a8a9e35a1f53ffbdbca6826c1ced69a3d441dfa39e7d0531ab4f0eb4a",
+      "size": 10148,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/service/SummaryService.java",
+      "sha256": "4c5fc2e48c4699f5fa85c7c73145dd88ab545a79c37c26247c06a41d44c46281",
+      "size": 7091,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/util/CursorCodec.java",
+      "sha256": "6519e3587f4e779eb458a1f958a8d21ff272163d9cec79c3cd9071253faa40a1",
+      "size": 1760,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/util/TimeFormat.java",
+      "sha256": "bb7ca481094a5e6793693c856e504f8cba6f62f25ee1f87d5d41992114237a20",
+      "size": 406,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/web/ApiException.java",
+      "sha256": "e1e1dc8faf08fe8959806671c6c1ea754c6545e0aee821d364f46286748c32c7",
+      "size": 373,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/web/ApiExceptionHandler.java",
+      "sha256": "82b03a4161c7a5ce37d7281c0fc44e9ee70c2041f7c7608456a40c67734cc23d",
+      "size": 543,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/java/com/orderatlas/order/web/OrderController.java",
+      "sha256": "1771eb1069b4d47fb444fcbd20350974fc56e19aacbaaeb420abfc64625e839f",
+      "size": 2004,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/order-service/src/main/resources/application.yml",
+      "sha256": "abeaabe087c54042ff114140364594f25fc71b86e3e5404acd4965214ad35517",
+      "size": 961,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/pom.xml",
+      "sha256": "19356a85409e6e009b1a6ffd50548e315b674f036dcaf99331497d4e09aa60d1",
+      "size": 1646,
+      "role": "starter-workspace"
+    },
+    {
+      "path": "initial/scripts/bench.py",
+      "sha256": "fbb8421e90523fd82c55b70e818aa9d47235a53774749d7f6815db7bf87d0825",
+      "size": 6603,
+      "role": "tooling"
+    },
+    {
+      "path": "initial/scripts/build.sh",
+      "sha256": "e1e82422d3d2e2ce87653daef67824fe241f2822cc539eae3a42c29eef1421ee",
+      "size": 287,
+      "role": "tooling"
+    },
+    {
+      "path": "initial/scripts/env.sh",
+      "sha256": "6eb0a418628963600eae560c8809bc338b08916bfbc7b54be252a18556433df3",
+      "size": 723,
+      "role": "tooling"
+    },
+    {
+      "path": "initial/scripts/start-all.sh",
+      "sha256": "cb29238d416fe721e6cc74a7b989337e120962c8848233404de5effd70bf97d6",
+      "size": 2188,
+      "role": "tooling"
+    },
+    {
+      "path": "initial/scripts/stop-all.sh",
+      "sha256": "142326b2062b1374a1adf6158ede225493f4518f26fa4763638b980bf88735ed",
+      "size": 724,
+      "role": "tooling"
+    },
+    {
+      "path": "initial/tests/contract_test.py",
+      "sha256": "1415bf7aecc719edc71d11f8a2f4c0475c5ebb35f820b8edb260acb4d65fc36a",
+      "size": 18691,
+      "role": "tests"
+    },
+    {
+      "path": "justification.md",
+      "sha256": "f65153f18443e0672353ead4271fb52692cdd622db4157ff449fc897ec42d4fa",
+      "size": 7518,
+      "role": "docs"
+    },
+    {
+      "path": "matrix.md",
+      "sha256": "38200572a61602840163b574cc3227c43773c920de58b29cd79dbca8871d6ec0",
+      "size": 14535,
+      "role": "docs"
+    },
+    {
+      "path": "reviews/HARDENING_2026-12-26.md",
+      "sha256": "ff3d3a50a5a2115d6d5d6f384f3ecbbab40cc2dde2f4ee2954e19a8469b6d5fa",
+      "size": 3676,
+      "role": "docs"
+    },
+    {
+      "path": "reviews/review-2026-12-26.md",
+      "sha256": "db5ddcf3d4a2b2edeeca3d477d9773d5fee3fb4a3cf998fb78ff5b4881f2bc68",
+      "size": 8770,
+      "role": "docs"
+    },
+    {
+      "path": "solution/README.md",
+      "sha256": "66960cd3d32ed4ee1f90ec47059fda0cb0e9476e73e7c7a985772f11d1ab992a",
+      "size": 6815,
+      "role": "solution"
+    },
+    {
+      "path": "solution/fix.patch",
+      "sha256": "9a9201525a59715b1b18fef9113fc48d37a8a296a688b305b2f49f94d4639274",
+      "size": 37566,
+      "role": "solution"
+    },
+    {
+      "path": "variants/README.md",
+      "sha256": "dcf9d00da2a6260cc7a178c58a04d8d3b88dfcbbd2b6b6234efcd0b56c70f473",
+      "size": 9437,
+      "role": "variant"
+    },
+    {
+      "path": "variants/cheat_fake_count.patch",
+      "sha256": "971f7c667eb8bcc9a0157b8e298de5d3b2dd336a6fd68d2a19eeedd691ec010f",
+      "size": 37659,
+      "role": "variant"
+    },
+    {
+      "path": "variants/cheat_hardcode_summary.patch",
+      "sha256": "bdd689de92e38b2c6364d311a2d71ea3c7613ff5a8d8ebf80a2c2b745ae019af",
+      "size": 46962,
+      "role": "variant"
+    },
+    {
+      "path": "variants/cheat_response_cache.patch",
+      "sha256": "29585e778036d6a8b069e269714e6b374bbbff3d82a5284a74cd8eaa14e89d94",
+      "size": 4392,
+      "role": "variant"
+    },
+    {
+      "path": "variants/incomplete_no_index_no_summary.patch",
+      "sha256": "815364171a8e3277765534858dead4777889f6c0098063cfeb35eb0a470bcb17",
+      "size": 24349,
+      "role": "variant"
+    },
+    {
+      "path": "variants/variant_b_offset_pagination.patch",
+      "sha256": "cdce055868aec07e7d1cabdbe21fd561453190c2d72365a0ccf88f75ada2f13d",
+      "size": 38046,
+      "role": "variant"
+    },
+    {
+      "path": "variants/variant_c_no_summary_rewrite.patch",
+      "sha256": "4b72711214b2196685866fe81da8e7fc878b331d41d1cfd13683c3c42c29e0de",
+      "size": 27345,
+      "role": "variant"
+    },
+    {
+      "path": "variants/variant_d_catalog_snapshot.patch",
+      "sha256": "eae8efc0395ff7c1751920247fc97fdbecc1ee5dbc1bc461a10561818edddafe",
+      "size": 29636,
+      "role": "variant"
+    },
+    {
+      "path": "verification-artifacts/README.md",
+      "sha256": "06f89c47bfe818bea8f8a382db8bdcbcb816288e8b667228d525cf345f50a8dc",
+      "size": 4514,
+      "role": "evidence"
+    },
+    {
+      "path": "verifier/README.md",
+      "sha256": "01affc5760a68866cf6359d1c833cb7f86b9c9e596d8074e12066a218cb2c701",
+      "size": 8796,
+      "role": "verifier"
+    },
+    {
+      "path": "verifier/capture_golden.py",
+      "sha256": "9f71fa2a83f69799d52bc3a10e9884dc04b761b91741c95372faaf804d7e54b4",
+      "size": 12472,
+      "role": "verifier"
+    },
+    {
+      "path": "verifier/golden.json",
+      "sha256": "8db324c0204634b542cd5dc77debac9c1b8b3405082bd9c1be9214fefebdae33",
+      "size": 575066,
+      "role": "verifier"
+    },
+    {
+      "path": "verifier/verify.py",
+      "sha256": "a597da011901dd1c76df1438f2d650bb383d5a5d36c5653e079283527792f9a6",
+      "size": 88017,
+      "role": "verifier"
+    },
+    {
+      "path": "verify_sources.py",
+      "sha256": "f25e2e9197277c57a10ca458fc03624f0898fcf28a62ba98969817959092eaf6",
+      "size": 13012,
+      "role": "tooling"
+    }
+  ]
+}

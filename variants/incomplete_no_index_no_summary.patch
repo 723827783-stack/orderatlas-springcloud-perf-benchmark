@@ -1,0 +1,486 @@
+diff -ruN a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductBatchRequest.java b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductBatchRequest.java
+--- a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductBatchRequest.java	1970-01-01 08:00:00
++++ b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductBatchRequest.java	2026-12-26 10:01:30
+@@ -0,0 +1,7 @@
++package com.orderatlas.catalog.dto;
++
++import java.util.List;
++
++/** Internal request body for the batched product lookup used by order-service. */
++public record ProductBatchRequest(List<Long> ids) {
++}
+diff -ruN a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategoriesResponse.java b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategoriesResponse.java
+--- a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategoriesResponse.java	1970-01-01 08:00:00
++++ b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategoriesResponse.java	2026-12-26 10:01:30
+@@ -0,0 +1,7 @@
++package com.orderatlas.catalog.dto;
++
++import java.util.List;
++
++/** Internal: every product's category plus the full (sorted) category list. */
++public record ProductCategoriesResponse(List<String> categories, List<ProductCategory> products) {
++}
+diff -ruN a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategory.java b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategory.java
+--- a/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategory.java	1970-01-01 08:00:00
++++ b/initial/catalog-service/src/main/java/com/orderatlas/catalog/dto/ProductCategory.java	2026-12-26 10:01:30
+@@ -0,0 +1,5 @@
++package com.orderatlas.catalog.dto;
++
++/** Compact product -> category reference. */
++public record ProductCategory(long id, String category) {
++}
+diff -ruN a/initial/catalog-service/src/main/java/com/orderatlas/catalog/service/CatalogQueryService.java b/initial/catalog-service/src/main/java/com/orderatlas/catalog/service/CatalogQueryService.java
+--- a/initial/catalog-service/src/main/java/com/orderatlas/catalog/service/CatalogQueryService.java	2026-12-26 09:57:56
++++ b/initial/catalog-service/src/main/java/com/orderatlas/catalog/service/CatalogQueryService.java	2026-12-26 10:01:30
+@@ -3,6 +3,8 @@
+ import com.orderatlas.catalog.domain.Product;
+ import com.orderatlas.catalog.dto.CategoriesResponse;
+ import com.orderatlas.catalog.dto.CategoryCount;
++import com.orderatlas.catalog.dto.ProductCategoriesResponse;
++import com.orderatlas.catalog.dto.ProductCategory;
+ import com.orderatlas.catalog.dto.ProductPage;
+ import com.orderatlas.catalog.dto.ProductView;
+ import com.orderatlas.catalog.repo.ProductRepository;
+@@ -84,6 +86,50 @@
+             items = filtered.subList((int) from, to).stream().map(ProductView::from).toList();
+         }
+         return new ProductPage(items, total, page, limit);
++    }
++
++    /**
++     * Batched product lookup for order-service: returns the products for the
++     * requested ids (deduplicated, in request order; unknown ids are omitted).
++     */
++    public List<ProductView> getProductsBatch(java.util.List<Long> ids) {
++        if (ids == null || ids.isEmpty()) {
++            return List.of();
++        }
++        ArrayList<Long> distinct = new ArrayList<>();
++        java.util.HashSet<Long> seen = new java.util.HashSet<>();
++        for (Long id : ids) {
++            if (id != null && seen.add(id)) {
++                distinct.add(id);
++            }
++        }
++        if (distinct.isEmpty()) {
++            return List.of();
++        }
++        java.util.Map<Long, Product> byId = new java.util.HashMap<>();
++        for (Product p : productRepository.findAllById(distinct)) {
++            byId.put(p.getId(), p);
++        }
++        List<ProductView> out = new ArrayList<>(distinct.size());
++        for (Long id : distinct) {
++            Product p = byId.get(id);
++            if (p != null) {
++                out.add(ProductView.from(p));
++            }
++        }
++        return out;
++    }
++
++    /** Every product's category plus the full category list (sorted by name). */
++    public ProductCategoriesResponse productCategories() {
++        java.util.List<Product> all = productRepository.findAll();
++        java.util.TreeSet<String> names = new java.util.TreeSet<>();
++        List<ProductCategory> refs = new ArrayList<>(all.size());
++        for (Product p : all) {
++            names.add(p.getCategory());
++            refs.add(new ProductCategory(p.getId(), p.getCategory()));
++        }
++        return new ProductCategoriesResponse(new ArrayList<>(names), refs);
+     }
+ 
+     public CategoriesResponse categories() {
+diff -ruN a/initial/catalog-service/src/main/java/com/orderatlas/catalog/web/InternalCatalogController.java b/initial/catalog-service/src/main/java/com/orderatlas/catalog/web/InternalCatalogController.java
+--- a/initial/catalog-service/src/main/java/com/orderatlas/catalog/web/InternalCatalogController.java	1970-01-01 08:00:00
++++ b/initial/catalog-service/src/main/java/com/orderatlas/catalog/web/InternalCatalogController.java	2026-12-26 10:01:30
+@@ -0,0 +1,36 @@
++package com.orderatlas.catalog.web;
++
++import com.orderatlas.catalog.dto.ProductBatchRequest;
++import com.orderatlas.catalog.dto.ProductCategoriesResponse;
++import com.orderatlas.catalog.dto.ProductView;
++import com.orderatlas.catalog.service.CatalogQueryService;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RestController;
++
++import java.util.List;
++
++/**
++ * Internal endpoints used by order-service (not exposed through the gateway,
++ * which only routes {@code /api/catalog/**}).
++ */
++@RestController
++public class InternalCatalogController {
++
++    private final CatalogQueryService catalogQueryService;
++
++    public InternalCatalogController(CatalogQueryService catalogQueryService) {
++        this.catalogQueryService = catalogQueryService;
++    }
++
++    @PostMapping("/internal/catalog/products/batch")
++    public List<ProductView> productsBatch(@RequestBody(required = false) ProductBatchRequest request) {
++        return catalogQueryService.getProductsBatch(request == null ? null : request.ids());
++    }
++
++    @GetMapping("/internal/catalog/product-categories")
++    public ProductCategoriesResponse productCategories() {
++        return catalogQueryService.productCategories();
++    }
++}
+diff -ruN a/initial/order-service/src/main/java/com/orderatlas/order/client/CatalogClient.java b/initial/order-service/src/main/java/com/orderatlas/order/client/CatalogClient.java
+--- a/initial/order-service/src/main/java/com/orderatlas/order/client/CatalogClient.java	2026-12-26 09:57:56
++++ b/initial/order-service/src/main/java/com/orderatlas/order/client/CatalogClient.java	2026-12-26 10:01:30
+@@ -3,11 +3,17 @@
+ import com.orderatlas.order.client.dto.CatalogCategories;
+ import com.orderatlas.order.client.dto.CatalogProduct;
+ import com.orderatlas.order.client.dto.CatalogProductPage;
++import com.orderatlas.order.client.dto.ProductBatchRequest;
++import com.orderatlas.order.client.dto.ProductCategoriesResponse;
+ import org.springframework.cloud.openfeign.FeignClient;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestParam;
+ 
++import java.util.List;
++
+ /**
+  * OpenFeign client for the catalog service.  The target host comes from the
+  * static ("simple") Spring Cloud discovery client configured in application.yml.
+@@ -26,4 +32,12 @@
+ 
+     @GetMapping("/api/catalog/categories")
+     CatalogCategories categories();
++
++    /** Internal (not gateway-exposed) batched product lookup, one round trip per page. */
++    @PostMapping("/internal/catalog/products/batch")
++    List<CatalogProduct> getProductsBatch(@RequestBody ProductBatchRequest request);
++
++    /** Internal: product -> category index for the summary aggregate. */
++    @GetMapping("/internal/catalog/product-categories")
++    ProductCategoriesResponse productCategories();
+ }
+diff -ruN a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductBatchRequest.java b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductBatchRequest.java
+--- a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductBatchRequest.java	1970-01-01 08:00:00
++++ b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductBatchRequest.java	2026-12-26 10:01:30
+@@ -0,0 +1,6 @@
++package com.orderatlas.order.client.dto;
++
++import java.util.List;
++
++public record ProductBatchRequest(List<Long> ids) {
++}
+diff -ruN a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategoriesResponse.java b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategoriesResponse.java
+--- a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategoriesResponse.java	1970-01-01 08:00:00
++++ b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategoriesResponse.java	2026-12-26 10:01:30
+@@ -0,0 +1,6 @@
++package com.orderatlas.order.client.dto;
++
++import java.util.List;
++
++public record ProductCategoriesResponse(List<String> categories, List<ProductCategory> products) {
++}
+diff -ruN a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategory.java b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategory.java
+--- a/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategory.java	1970-01-01 08:00:00
++++ b/initial/order-service/src/main/java/com/orderatlas/order/client/dto/ProductCategory.java	2026-12-26 10:01:30
+@@ -0,0 +1,4 @@
++package com.orderatlas.order.client.dto;
++
++public record ProductCategory(long id, String category) {
++}
+diff -ruN a/initial/order-service/src/main/java/com/orderatlas/order/service/OrderQueryService.java b/initial/order-service/src/main/java/com/orderatlas/order/service/OrderQueryService.java
+--- a/initial/order-service/src/main/java/com/orderatlas/order/service/OrderQueryService.java	2026-12-26 09:57:56
++++ b/initial/order-service/src/main/java/com/orderatlas/order/service/OrderQueryService.java	2026-12-26 10:01:30
+@@ -2,6 +2,7 @@
+ 
+ import com.orderatlas.order.client.CatalogClient;
+ import com.orderatlas.order.client.dto.CatalogProduct;
++import com.orderatlas.order.client.dto.ProductBatchRequest;
+ import com.orderatlas.order.domain.CustomerEntity;
+ import com.orderatlas.order.domain.OrderEntity;
+ import com.orderatlas.order.domain.OrderEventEntity;
+@@ -20,17 +21,26 @@
+ import com.orderatlas.order.util.CursorCodec;
+ import com.orderatlas.order.util.TimeFormat;
+ import com.orderatlas.order.web.ApiException;
+-import jakarta.persistence.criteria.Predicate;
+-import org.springframework.data.domain.Sort;
+-import org.springframework.data.jpa.domain.Specification;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.jdbc.core.RowMapper;
+ import org.springframework.stereotype.Service;
+ 
++import java.sql.Timestamp;
+ import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Set;
+ 
+ /**
+  * Read side of the order service: the paginated order list and the order detail.
++ *
++ * <p>The list query pushes filtering, keyset pagination and ordering down to SQL
++ * (backed by the secondary indexes created in {@code OrderDataSeeder}) instead of
++ * loading every match and slicing it in memory.  The lines / customers / products
++ * for a page are fetched with one batched query each rather than N+1.</p>
+  */
+ @Service
+ public class OrderQueryService {
+@@ -42,22 +52,42 @@
+     public static final int DEFAULT_LIMIT = 20;
+     public static final int MAX_LIMIT = 50;
+ 
++    private static final String ORDER_COLUMNS =
++            "o.id, o.order_no, o.customer_id, o.status, o.priority, o.warehouse_code, "
++                    + "o.created_at, o.updated_at";
++
++    private static final RowMapper<OrderEntity> ORDER_ROW_MAPPER = (rs, rowNum) -> {
++        OrderEntity o = new OrderEntity();
++        o.setId(rs.getLong("id"));
++        o.setOrderNo(rs.getString("order_no"));
++        o.setCustomerId(rs.getLong("customer_id"));
++        o.setStatus(rs.getString("status"));
++        o.setPriority(rs.getString("priority"));
++        o.setWarehouseCode(rs.getString("warehouse_code"));
++        o.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());
++        o.setUpdatedAt(rs.getTimestamp("updated_at").toLocalDateTime());
++        return o;
++    };
++
+     private final OrderRepository orderRepository;
+     private final OrderItemRepository orderItemRepository;
+     private final OrderEventRepository orderEventRepository;
+     private final CustomerRepository customerRepository;
+     private final CatalogClient catalogClient;
++    private final JdbcTemplate jdbcTemplate;
+ 
+     public OrderQueryService(OrderRepository orderRepository,
+                              OrderItemRepository orderItemRepository,
+                              OrderEventRepository orderEventRepository,
+                              CustomerRepository customerRepository,
+-                             CatalogClient catalogClient) {
++                             CatalogClient catalogClient,
++                             JdbcTemplate jdbcTemplate) {
+         this.orderRepository = orderRepository;
+         this.orderItemRepository = orderItemRepository;
+         this.orderEventRepository = orderEventRepository;
+         this.customerRepository = customerRepository;
+         this.catalogClient = catalogClient;
++        this.jdbcTemplate = jdbcTemplate;
+     }
+ 
+     // ------------------------------------------------------------------ list
+@@ -71,78 +101,129 @@
+         int limit = parseLimit(limitRaw);
+         CursorCodec.Position position = cursorRaw == null ? null : CursorCodec.decode(cursorRaw);
+ 
+-        Specification<OrderEntity> spec = (root, query, cb) -> {
+-            List<Predicate> predicates = new ArrayList<>();
+-            if (status != null) {
+-                predicates.add(cb.equal(root.get("status"), status));
+-            }
+-            if (priority != null) {
+-                predicates.add(cb.equal(root.get("priority"), priority));
+-            }
+-            if (warehouse != null) {
+-                predicates.add(cb.equal(root.get("warehouseCode"), warehouse));
+-            }
+-            if (customerId != null) {
+-                predicates.add(cb.equal(root.get("customerId"), customerId));
+-            }
+-            return cb.and(predicates.toArray(new Predicate[0]));
+-        };
++        StringBuilder filter = new StringBuilder();
++        List<Object> filterArgs = new ArrayList<>();
++        addFilter(filter, filterArgs, "status", status);
++        addFilter(filter, filterArgs, "priority", priority);
++        addFilter(filter, filterArgs, "warehouse_code", warehouse);
++        addFilter(filter, filterArgs, "customer_id", customerId);
+ 
+-        List<OrderEntity> matched = orderRepository.findAll(spec,
+-                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
++        Long counted = jdbcTemplate.queryForObject(
++                "select count(*) from orders o where 1=1" + filter, Long.class, filterArgs.toArray());
++        long count = counted == null ? 0L : counted;
+ 
+-        int start = 0;
++        StringBuilder pageWhere = new StringBuilder(filter);
++        List<Object> pageArgs = new ArrayList<>(filterArgs);
+         if (position != null) {
+-            while (start < matched.size()) {
+-                OrderEntity candidate = matched.get(start);
+-                boolean after = candidate.getCreatedAt().isBefore(position.createdAt())
+-                        || (candidate.getCreatedAt().equals(position.createdAt())
+-                        && candidate.getId() < position.id());
+-                if (after) {
+-                    break;
+-                }
+-                start++;
+-            }
++            // order is (createdAt desc, id desc); continue strictly after the cursor position
++            pageWhere.append(" and (o.created_at < ? or (o.created_at = ? and o.id < ?))");
++            Timestamp ts = Timestamp.valueOf(position.createdAt());
++            pageArgs.add(ts);
++            pageArgs.add(ts);
++            pageArgs.add(position.id());
+         }
++        pageArgs.add(limit + 1);
+ 
+-        int end = Math.min(start + limit + 1, matched.size());
+-        boolean hasMore = end - start > limit;
+-        List<OrderEntity> page = hasMore
+-                ? matched.subList(start, start + limit)
+-                : matched.subList(start, end);
++        List<OrderEntity> rows = jdbcTemplate.query(
++                "select " + ORDER_COLUMNS + " from orders o where 1=1" + pageWhere
++                        + " order by o.created_at desc, o.id desc limit ?",
++                ORDER_ROW_MAPPER, pageArgs.toArray());
+ 
+-        List<OrderListItem> items = new ArrayList<>(page.size());
+-        for (OrderEntity order : page) {
+-            items.add(toListItem(order));
+-        }
++        boolean hasMore = rows.size() > limit;
++        List<OrderEntity> page = hasMore ? rows.subList(0, limit) : rows;
++        List<OrderListItem> items = toListItems(page);
+ 
+         String nextCursor = null;
+         if (hasMore) {
+             OrderEntity last = page.get(page.size() - 1);
+             nextCursor = CursorCodec.encode(last.getCreatedAt(), last.getId());
+         }
+-        return new OrderListResponse(items, matched.size(), limit, nextCursor);
++        return new OrderListResponse(items, count, limit, nextCursor);
+     }
+ 
+-    private OrderListItem toListItem(OrderEntity order) {
+-        List<OrderItemEntity> rows = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
+-        List<OrderItemView> items = new ArrayList<>(rows.size());
+-        int totalCents = 0;
+-        for (OrderItemEntity row : rows) {
+-            CatalogProduct product = catalogClient.getProduct(row.getProductId());
+-            items.add(new OrderItemView(
+-                    row.getProductId(), product.sku(), product.name(), product.category(),
+-                    row.getQuantity(), row.getUnitPriceCents(), row.getLineTotalCents()));
+-            totalCents += row.getLineTotalCents();
++    private static void addFilter(StringBuilder sql, List<Object> args, String column, Object value) {
++        if (value != null) {
++            sql.append(" and o.").append(column).append(" = ?");
++            args.add(value);
+         }
+-        CustomerEntity customer = customerRepository.findById(order.getCustomerId()).orElse(null);
+-        CustomerBrief brief = customer == null ? null : new CustomerBrief(customer.getId(), customer.getName());
+-        return new OrderListItem(
+-                order.getId(), order.getOrderNo(), order.getStatus(), order.getPriority(),
+-                order.getWarehouseCode(), brief, items.size(), totalCents, items,
+-                TimeFormat.format(order.getCreatedAt()), TimeFormat.format(order.getUpdatedAt()));
+     }
+ 
++    /** Build the page's order objects with batched line-item, customer and catalog lookups. */
++    private List<OrderListItem> toListItems(List<OrderEntity> page) {
++        if (page.isEmpty()) {
++            return List.of();
++        }
++        List<Long> orderIds = new ArrayList<>(page.size());
++        for (OrderEntity o : page) {
++            orderIds.add(o.getId());
++        }
++
++        List<OrderItemEntity> allRows = orderItemRepository.findByOrderIdInOrderByIdAsc(orderIds);
++        Map<Long, List<OrderItemEntity>> rowsByOrder = new HashMap<>();
++        List<Long> productIds = new ArrayList<>();
++        Set<Long> seenProducts = new HashSet<>();
++        for (OrderItemEntity row : allRows) {
++            rowsByOrder.computeIfAbsent(row.getOrderId(), k -> new ArrayList<>()).add(row);
++            if (seenProducts.add(row.getProductId())) {
++                productIds.add(row.getProductId());
++            }
++        }
++        Map<Long, CatalogProduct> products = fetchProducts(productIds);
++
++        List<Long> customerIds = new ArrayList<>();
++        Set<Long> seenCustomers = new HashSet<>();
++        for (OrderEntity o : page) {
++            if (seenCustomers.add(o.getCustomerId())) {
++                customerIds.add(o.getCustomerId());
++            }
++        }
++        Map<Long, CustomerEntity> customers = new HashMap<>();
++        for (CustomerEntity c : customerRepository.findAllById(customerIds)) {
++            customers.put(c.getId(), c);
++        }
++
++        List<OrderListItem> items = new ArrayList<>(page.size());
++        for (OrderEntity order : page) {
++            List<OrderItemEntity> rows = rowsByOrder.getOrDefault(order.getId(), List.of());
++            List<OrderItemView> views = new ArrayList<>(rows.size());
++            int totalCents = 0;
++            for (OrderItemEntity row : rows) {
++                CatalogProduct product = requireProduct(products, row.getProductId());
++                views.add(new OrderItemView(
++                        row.getProductId(), product.sku(), product.name(), product.category(),
++                        row.getQuantity(), row.getUnitPriceCents(), row.getLineTotalCents()));
++                totalCents += row.getLineTotalCents();
++            }
++            CustomerEntity customer = customers.get(order.getCustomerId());
++            CustomerBrief brief = customer == null ? null : new CustomerBrief(customer.getId(), customer.getName());
++            items.add(new OrderListItem(
++                    order.getId(), order.getOrderNo(), order.getStatus(), order.getPriority(),
++                    order.getWarehouseCode(), brief, views.size(), totalCents, views,
++                    TimeFormat.format(order.getCreatedAt()), TimeFormat.format(order.getUpdatedAt())));
++        }
++        return items;
++    }
++
++    private Map<Long, CatalogProduct> fetchProducts(List<Long> productIds) {
++        if (productIds.isEmpty()) {
++            return Map.of();
++        }
++        List<CatalogProduct> fetched = catalogClient.getProductsBatch(new ProductBatchRequest(productIds));
++        Map<Long, CatalogProduct> byId = new LinkedHashMap<>();
++        for (CatalogProduct p : fetched) {
++            byId.put(p.id(), p);
++        }
++        return byId;
++    }
++
++    private static CatalogProduct requireProduct(Map<Long, CatalogProduct> products, long productId) {
++        CatalogProduct product = products.get(productId);
++        if (product == null) {
++            throw new ApiException(404, "product not found");
++        }
++        return product;
++    }
++
+     // ---------------------------------------------------------------- detail
+ 
+     public OrderDetailResponse getOrder(String idRaw) {
+@@ -151,10 +232,18 @@
+                 .orElseThrow(() -> new ApiException(404, "order not found"));
+ 
+         List<OrderItemEntity> rows = orderItemRepository.findByOrderIdOrderByIdAsc(order.getId());
++        List<Long> productIds = new ArrayList<>();
++        Set<Long> seen = new HashSet<>();
++        for (OrderItemEntity row : rows) {
++            if (seen.add(row.getProductId())) {
++                productIds.add(row.getProductId());
++            }
++        }
++        Map<Long, CatalogProduct> products = fetchProducts(productIds);
+         List<OrderItemView> items = new ArrayList<>(rows.size());
+         int totalCents = 0;
+         for (OrderItemEntity row : rows) {
+-            CatalogProduct product = catalogClient.getProduct(row.getProductId());
++            CatalogProduct product = requireProduct(products, row.getProductId());
+             items.add(new OrderItemView(
+                     row.getProductId(), product.sku(), product.name(), product.category(),
+                     row.getQuantity(), row.getUnitPriceCents(), row.getLineTotalCents()));

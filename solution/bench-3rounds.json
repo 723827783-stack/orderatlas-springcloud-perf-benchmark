@@ -1,0 +1,240 @@
+{
+  "base": "http://127.0.0.1:38080",
+  "budget_ms": 250.0,
+  "samples": 20,
+  "warmup": 2,
+  "rounds": [
+    {
+      "round": 1,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 20.29,
+          "p95_ms": 26.54,
+          "max_ms": 31.9,
+          "pass": true
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 17.52,
+          "p95_ms": 19.42,
+          "max_ms": 22.31,
+          "pass": true
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 15.76,
+          "p95_ms": 17.84,
+          "max_ms": 21.04,
+          "pass": true
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 14.8,
+          "p95_ms": 16.76,
+          "max_ms": 17.11,
+          "pass": true
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 14.09,
+          "p95_ms": 17.7,
+          "max_ms": 23.41,
+          "pass": true
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 14.64,
+          "p95_ms": 20.11,
+          "max_ms": 23.08,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 5.04,
+          "p95_ms": 10.88,
+          "max_ms": 10.88,
+          "pass": true
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 7.39,
+          "p95_ms": 10.23,
+          "max_ms": 12.75,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 12.66,
+          "p95_ms": 15.14,
+          "max_ms": 19.37,
+          "pass": true
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 14.57,
+          "p95_ms": 19.44,
+          "max_ms": 25.97,
+          "pass": true
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 13.73,
+          "p95_ms": 15.7,
+          "max_ms": 19.79,
+          "pass": true
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 13.34,
+          "p95_ms": 14.98,
+          "max_ms": 16.29,
+          "pass": true
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 12.64,
+          "p95_ms": 15.66,
+          "max_ms": 19.12,
+          "pass": true
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 11.79,
+          "p95_ms": 14.01,
+          "max_ms": 14.09,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 5.2,
+          "p95_ms": 9.74,
+          "max_ms": 9.74,
+          "pass": true
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 7.33,
+          "p95_ms": 8.81,
+          "max_ms": 9.48,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "results": [
+        {
+          "name": "orders.list.status",
+          "path": "/api/orders?status=PICKING&limit=50",
+          "n": 20,
+          "p50_ms": 12.89,
+          "p95_ms": 14.64,
+          "max_ms": 20.96,
+          "pass": true
+        },
+        {
+          "name": "orders.list.priority",
+          "path": "/api/orders?priority=URGENT&limit=50",
+          "n": 20,
+          "p50_ms": 11.53,
+          "p95_ms": 12.2,
+          "max_ms": 12.47,
+          "pass": true
+        },
+        {
+          "name": "orders.list.warehouse+status",
+          "path": "/api/orders?warehouse=WH-EAST&status=SHIPPED&limit=50",
+          "n": 20,
+          "p50_ms": 11.62,
+          "p95_ms": 14.27,
+          "max_ms": 16.62,
+          "pass": true
+        },
+        {
+          "name": "orders.list.customer",
+          "path": "/api/orders?customerId=42&limit=50",
+          "n": 20,
+          "p50_ms": 11.78,
+          "p95_ms": 14.14,
+          "max_ms": 16.91,
+          "pass": true
+        },
+        {
+          "name": "orders.list.page2",
+          "path": "/api/orders?status=PICKING&limit=50&cursor=MjAyNi0xMS0zMFQwMTozNjo0MHw3MTY0Nw",
+          "n": 20,
+          "p50_ms": 11.52,
+          "p95_ms": 14.39,
+          "max_ms": 17.43,
+          "pass": true
+        },
+        {
+          "name": "orders.detail",
+          "path": "/api/orders/24000",
+          "n": 20,
+          "p50_ms": 10.17,
+          "p95_ms": 10.99,
+          "max_ms": 11.32,
+          "pass": true
+        },
+        {
+          "name": "orders.summary.day",
+          "path": "/api/orders/summary?from=2026-11-15&to=2026-11-15",
+          "n": 10,
+          "p50_ms": 3.99,
+          "p95_ms": 4.5,
+          "max_ms": 4.5,
+          "pass": true
+        },
+        {
+          "name": "catalog.search",
+          "path": "/api/catalog/products?category=electronics&limit=20",
+          "n": 20,
+          "p50_ms": 5.96,
+          "p95_ms": 7.54,
+          "max_ms": 8.35,
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "pass": true
+}

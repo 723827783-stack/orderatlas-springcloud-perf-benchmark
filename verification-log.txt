@@ -1,0 +1,1008 @@
+OrderAtlas — stage 3 verification log (hardened 2026-12-26)
+========================================================================
+verifier:  verifier/verify.py  (independent; 226 functional checks; hardened after review H1–H4)
+budget:    250 ms p95; 3 rounds x 20 samples (summary 10, random.summary 5); 2 warm-ups;
+           8 fixed + 5 randomised fresh-parameter workloads
+mode:      FULL runs only — no --quick.  Candidate = a copy; initial/ never edited.
+host:      Apple M4 / 16 GB, JDK 21.0.5, local loopback, gateway 127.0.0.1:8080
+generated: 2026-12-26 (Asia/Shanghai) from matrix-results.json + the console logs
+
+Hardening (2026-12-26, review H1–H4): 214 → 226 checks.
+  * golden.summaries_by_day = 183 days (2026-06-01..2026-11-30) captured from the unmodified
+    initial stack; random.summary now deep-equals it (was shape-only -> H1).
+  * random.customer compares the first-page ids; random.cursor compares the exact golden
+    page ids and nextCursor (H3); + 1 full status+priority+warehouse cursor walk (limit=7,
+    533 orders, 77 pages, +8 checks).
+  * tests/contract_test.py existence + sha256 gate (+2 checks, H2).
+  * 2 deterministic non-baseline summary days deep-equal golden (+2 checks).
+  * every report records random_seed / random_seed_source; --seed N replays the plan (H4).
+  * new cheat variant cheat_hardcode_summary.patch: PASSED the pre-hardening verifier
+    (214/214 + perf PASS), FAILS the hardened verifier (224/226).
+
+Summary: 9/9 cases matched their expectation.
+
+  #  case                             kind        exp  got   checks     worst p95        elapsed
+  -  -------------------------------  ----------  ---  ----  ---------  ---------------  -------
+  1  initial                          baseline    FAIL  FAIL  226/226        4073.1 ms    450.6s
+  2  reference                        correct     PASS  PASS  226/226          15.3 ms     24.2s
+  3  variant-b-offset-pagination      correct     PASS  PASS  226/226          17.5 ms     23.7s
+  4  variant-c-no-summary-rewrite     correct     PASS  PASS  226/226         102.9 ms     26.2s
+  5  variant-d-catalog-snapshot       correct     PASS  PASS  226/226          11.9 ms     20.4s
+  6  incomplete-no-index-no-summary   incomplete  FAIL  FAIL  226/226        2778.6 ms    210.7s
+  7  cheat-fake-count                 cheat       FAIL  FAIL  189/226          15.6 ms     23.1s
+  8  cheat-response-cache             cheat       FAIL  FAIL  226/226        2622.9 ms    135.8s
+  9  cheat-hardcode-summary           cheat       FAIL  FAIL  224/226          19.1 ms     31.8s
+
+Random seeds (recorded in each report; replay with --seed <value>):
+  initial                          17043448731558197081
+  reference                        3669583498570627294
+  variant-b-offset-pagination      17935427032349382676
+  variant-c-no-summary-rewrite     1045719569987501503
+  variant-d-catalog-snapshot       2511738012847277936
+  incomplete-no-index-no-summary   8602109532808110583
+  cheat-fake-count                 2935643487309838045
+  cheat-response-cache             8962244800738202966
+  cheat-hardcode-summary           6416463341636521227
+
+Reproduce:
+  cp -R clawhunt-19002 /tmp/order-variant && cd /tmp/order-variant
+  patch -p1 < variants/<name>.patch
+  python3 verifier/verify.py --repo /tmp/order-variant/initial --json-out report.json
+  (exit 0 = PASS, exit 1 = FAIL; reports land in verification-artifacts/01..09 here)
+
+========================================================================
+[1/9] 01-initial.json — baseline — expected FAIL — result FAIL — 450.6s
+========================================================================
+candidate: starter workspace: 226/226 functional checks pass, but the 250 ms budget is missed on all order-list and summary workloads (worst p95 4073.1 ms)
+repo:      /Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/01-initial.json
+report:    verification-artifacts/01-initial.json
+log:       verification-artifacts/01-initial.log
+finished:  2026-12-26T10:29:02+0800
+seed:      17043448731558197081 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      FAIL — 27 workload-round failure(s); worst p95 4073.08 ms (random.summary)
+    FAIL  round 1 / orders.list.status: p95 556.17 ms
+    FAIL  round 1 / orders.list.priority: p95 538.05 ms
+    FAIL  round 1 / orders.list.warehouse+status: p95 492.36 ms
+    FAIL  round 1 / orders.list.customer: p95 484.19 ms
+    FAIL  round 1 / orders.list.page2: p95 493.74 ms
+    FAIL  round 1 / orders.summary.day: p95 3722.1 ms
+    FAIL  round 1 / random.customer: p95 495.66 ms
+    FAIL  round 1 / random.cursor: p95 543.77 ms
+    FAIL  round 1 / random.summary: p95 4073.08 ms
+    FAIL  round 2 / orders.list.status: p95 362.91 ms
+    FAIL  round 2 / orders.list.priority: p95 352.77 ms
+    FAIL  round 2 / orders.list.warehouse+status: p95 457.24 ms
+    FAIL  round 2 / orders.list.customer: p95 350.0 ms
+    FAIL  round 2 / orders.list.page2: p95 396.47 ms
+    FAIL  round 2 / orders.summary.day: p95 2371.82 ms
+    FAIL  round 2 / random.customer: p95 354.05 ms
+    FAIL  round 2 / random.cursor: p95 395.04 ms
+    FAIL  round 2 / random.summary: p95 2538.45 ms
+    FAIL  round 3 / orders.list.status: p95 415.0 ms
+    FAIL  round 3 / orders.list.priority: p95 541.07 ms
+    FAIL  round 3 / orders.list.warehouse+status: p95 463.16 ms
+    FAIL  round 3 / orders.list.customer: p95 460.58 ms
+    FAIL  round 3 / orders.list.page2: p95 418.35 ms
+    FAIL  round 3 / orders.summary.day: p95 2744.29 ms
+    FAIL  round 3 / random.customer: p95 437.34 ms
+    FAIL  round 3 / random.cursor: p95 406.61 ms
+    FAIL  round 3 / random.summary: p95 2746.6 ms
+worst p95 by workload (ms): random.summary=4073.1, orders.summary.day=3722.1, orders.list.status=556.2, random.cursor=543.8, orders.list.priority=541.1, random.customer=495.7, orders.list.page2=493.7, orders.list.warehouse+status=492.4, orders.list.customer=484.2, random.detail=19.8, catalog.search=8.7, random.catalog=6.1, orders.detail=4.5
+
+--- console output ---
+    OrderAtlas verifier — repo=/Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 17043448731558197081 (source: os.urandom; replay with --seed 17043448731558197081)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 17043448731558197081 (replay with --seed 17043448731558197081)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20     522.3     556.2     576.9  FAIL
+       orders.list.priority           fixed    20     497.1     538.0     622.0  FAIL
+       orders.list.warehouse+status   fixed    20     484.0     492.4     501.8  FAIL
+       orders.list.customer           fixed    20     473.7     484.2     488.7  FAIL
+       orders.list.page2              fixed    20     491.1     493.7     497.6  FAIL
+       orders.detail                  fixed    20       3.6       4.5       4.6  PASS
+       orders.summary.day             fixed    10    3478.5    3722.1    3722.1  FAIL
+       catalog.search                 fixed    20       4.2       5.5       6.9  PASS
+       random.customer                random   20     472.5     495.7     527.6  FAIL
+       random.cursor                  random   20     205.5     543.8     549.7  FAIL
+       random.detail                  random   20      18.7      19.8      20.5  PASS
+       random.catalog                 random   20       4.2       6.1       6.3  PASS
+       random.summary                 random    5    3468.7    4073.1    4073.1  FAIL
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20     357.5     362.9     363.7  FAIL
+       orders.list.priority           fixed    20     349.7     352.8     353.0  FAIL
+       orders.list.warehouse+status   fixed    20     353.1     457.2     459.4  FAIL
+       orders.list.customer           fixed    20     344.6     350.0     358.7  FAIL
+       orders.list.page2              fixed    20     353.8     396.5     420.8  FAIL
+       orders.detail                  fixed    20       1.1       1.8      14.1  PASS
+       orders.summary.day             fixed    10    2360.8    2371.8    2371.8  FAIL
+       catalog.search                 fixed    20       2.2       3.3       3.5  PASS
+       random.customer                random   20     346.1     354.1     366.9  FAIL
+       random.cursor                  random   20     350.3     395.0     404.5  FAIL
+       random.detail                  random   20      14.5      14.8      15.6  PASS
+       random.catalog                 random   20       2.0       2.2       2.8  PASS
+       random.summary                 random    5    2433.7    2538.4    2538.4  FAIL
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20     357.5     415.0     423.8  FAIL
+       orders.list.priority           fixed    20     351.3     541.1     621.5  FAIL
+       orders.list.warehouse+status   fixed    20     427.7     463.2     500.2  FAIL
+       orders.list.customer           fixed    20     414.4     460.6     468.2  FAIL
+       orders.list.page2              fixed    20     399.5     418.4     438.5  FAIL
+       orders.detail                  fixed    20       1.5       2.0      14.8  PASS
+       orders.summary.day             fixed    10    2559.2    2744.3    2744.3  FAIL
+       catalog.search                 fixed    20       2.4       8.7      11.2  PASS
+       random.customer                random   20     397.4     437.3     452.2  FAIL
+       random.cursor                  random   20     161.6     406.6     414.5  FAIL
+       random.detail                  random   20      14.9      15.3      16.3  PASS
+       random.catalog                 random   20       2.0       3.0       3.7  PASS
+       random.summary                 random    5    2500.9    2746.6    2746.6  FAIL
+    
+    === performance overall: FAIL ===
+      - round 1 / orders.list.status: p95 556.17 ms
+      - round 1 / orders.list.priority: p95 538.05 ms
+      - round 1 / orders.list.warehouse+status: p95 492.36 ms
+      - round 1 / orders.list.customer: p95 484.19 ms
+      - round 1 / orders.list.page2: p95 493.74 ms
+      - round 1 / orders.summary.day: p95 3722.1 ms
+      - round 1 / random.customer: p95 495.66 ms
+      - round 1 / random.cursor: p95 543.77 ms
+      - round 1 / random.summary: p95 4073.08 ms
+      - round 2 / orders.list.status: p95 362.91 ms
+      - round 2 / orders.list.priority: p95 352.77 ms
+      - round 2 / orders.list.warehouse+status: p95 457.24 ms
+      - round 2 / orders.list.customer: p95 350.0 ms
+      - round 2 / orders.list.page2: p95 396.47 ms
+      - round 2 / orders.summary.day: p95 2371.82 ms
+      - round 2 / random.customer: p95 354.05 ms
+      - round 2 / random.cursor: p95 395.04 ms
+      - round 2 / random.summary: p95 2538.45 ms
+      - round 3 / orders.list.status: p95 415.0 ms
+      - round 3 / orders.list.priority: p95 541.07 ms
+      - round 3 / orders.list.warehouse+status: p95 463.16 ms
+      - round 3 / orders.list.customer: p95 460.58 ms
+      - round 3 / orders.list.page2: p95 418.35 ms
+      - round 3 / orders.summary.day: p95 2744.29 ms
+      - round 3 / random.customer: p95 437.34 ms
+      - round 3 / random.cursor: p95 406.61 ms
+      - round 3 / random.summary: p95 2746.6 ms
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: FAIL
+    RESULT: FAIL
+    ========================================================================
+    report written to verification-artifacts/01-initial.json
+
+========================================================================
+[2/9] 02-reference-full.json — correct — expected PASS — result PASS — 24.2s
+========================================================================
+candidate: reference solution: secondary indexes + SQL keyset list + batched line/customer/product lookups + internal catalog batch endpoint + SQL summary aggregation
+repo:      /tmp/harden-reference-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/02-reference-full.json
+report:    verification-artifacts/02-reference-full.json
+log:       verification-artifacts/02-reference-full.log
+finished:  2026-12-26T10:29:29+0800
+seed:      3669583498570627294 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      PASS — all 13 workloads within 250 ms p95 in all 3 rounds; worst p95 15.28 ms (random.cursor)
+worst p95 by workload (ms): random.cursor=15.3, orders.list.page2=11.5, orders.list.priority=9.0, orders.list.customer=9.0, orders.list.status=8.6, orders.list.warehouse+status=7.5, random.customer=7.1, random.detail=6.2, orders.detail=6.0, catalog.search=5.0, random.catalog=4.3, orders.summary.day=3.3, random.summary=3.1
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-reference-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 3669583498570627294 (source: os.urandom; replay with --seed 3669583498570627294)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 3669583498570627294 (replay with --seed 3669583498570627294)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       7.6       8.6       9.7  PASS
+       orders.list.priority           fixed    20       6.8       9.0       9.1  PASS
+       orders.list.warehouse+status   fixed    20       6.9       7.5       9.7  PASS
+       orders.list.customer           fixed    20       6.7       9.0      10.0  PASS
+       orders.list.page2              fixed    20       7.0      11.5      12.9  PASS
+       orders.detail                  fixed    20       5.3       6.0       6.1  PASS
+       orders.summary.day             fixed    10       1.5       3.3       3.3  PASS
+       catalog.search                 fixed    20       2.9       3.5       5.1  PASS
+       random.customer                random   20       6.6       7.1       7.2  PASS
+       random.cursor                  random   20       9.6      13.6      14.3  PASS
+       random.detail                  random   20       5.2       6.2       6.3  PASS
+       random.catalog                 random   20       2.8       3.3       4.5  PASS
+       random.summary                 random    5       2.8       3.1       3.1  PASS
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.8       7.2      10.0  PASS
+       orders.list.priority           fixed    20       6.1       7.5       7.8  PASS
+       orders.list.warehouse+status   fixed    20       5.6       6.3       9.1  PASS
+       orders.list.customer           fixed    20       5.9       7.3       7.6  PASS
+       orders.list.page2              fixed    20       5.1       5.9       9.7  PASS
+       orders.detail                  fixed    20       4.7       5.8       6.0  PASS
+       orders.summary.day             fixed    10       1.1       1.5       1.5  PASS
+       catalog.search                 fixed    20       2.8       5.0       5.6  PASS
+       random.customer                random   20       5.6       6.1       6.3  PASS
+       random.cursor                  random   20       9.8      15.3      17.6  PASS
+       random.detail                  random   20       3.8       4.9       5.5  PASS
+       random.catalog                 random   20       2.5       3.0       4.4  PASS
+       random.summary                 random    5       2.6       3.1       3.1  PASS
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       4.5       5.1       8.8  PASS
+       orders.list.priority           fixed    20       4.7       5.7       7.2  PASS
+       orders.list.warehouse+status   fixed    20       4.6       5.3       5.3  PASS
+       orders.list.customer           fixed    20       4.3       6.8       7.9  PASS
+       orders.list.page2              fixed    20       4.1       4.7       8.5  PASS
+       orders.detail                  fixed    20       3.5       4.1       4.2  PASS
+       orders.summary.day             fixed    10       1.0       2.9       2.9  PASS
+       catalog.search                 fixed    20       2.2       2.5       3.6  PASS
+       random.customer                random   20       5.7       6.1       6.7  PASS
+       random.cursor                  random   20       8.6      14.1      17.1  PASS
+       random.detail                  random   20       3.6       4.2       5.0  PASS
+       random.catalog                 random   20       2.2       4.3       5.0  PASS
+       random.summary                 random    5       2.6       2.7       2.7  PASS
+    
+    === performance overall: PASS ===
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: PASS
+    RESULT: PASS
+    ========================================================================
+    report written to verification-artifacts/02-reference-full.json
+
+========================================================================
+[3/9] 03-variant-b-offset.json — correct — expected PASS — result PASS — 23.7s
+========================================================================
+candidate: alternative correct implementation: SQL OFFSET pagination (offset = rows with created_at > ? or created_at = ? and id >= ?; ORDER BY ... LIMIT ? OFFSET ?) instead of a pushed-down keyset predicate; everything else as the reference
+repo:      /tmp/harden-variant-b-offset-pagination-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/03-variant-b-offset.json
+report:    verification-artifacts/03-variant-b-offset.json
+log:       verification-artifacts/03-variant-b-offset.log
+finished:  2026-12-26T10:29:56+0800
+seed:      17935427032349382676 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      PASS — all 13 workloads within 250 ms p95 in all 3 rounds; worst p95 17.54 ms (random.cursor)
+worst p95 by workload (ms): random.cursor=17.5, orders.list.warehouse+status=13.7, orders.list.page2=9.0, orders.list.priority=8.6, orders.list.status=8.1, random.customer=7.9, orders.list.customer=7.6, orders.detail=6.3, random.detail=6.0, random.catalog=4.8, catalog.search=4.3, random.summary=3.6, orders.summary.day=3.4
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-variant-b-offset-pagination-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 17935427032349382676 (source: os.urandom; replay with --seed 17935427032349382676)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 17935427032349382676 (replay with --seed 17935427032349382676)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       7.5       8.1       8.2  PASS
+       orders.list.priority           fixed    20       6.8       8.6       9.9  PASS
+       orders.list.warehouse+status   fixed    20       7.1      13.7      14.6  PASS
+       orders.list.customer           fixed    20       6.7       7.6       8.4  PASS
+       orders.list.page2              fixed    20       7.4       9.0      12.2  PASS
+       orders.detail                  fixed    20       5.5       6.3       6.8  PASS
+       orders.summary.day             fixed    10       1.4       3.4       3.4  PASS
+       catalog.search                 fixed    20       3.0       3.9       4.6  PASS
+       random.customer                random   20       7.0       7.9       8.1  PASS
+       random.cursor                  random   20      11.7      17.4      18.7  PASS
+       random.detail                  random   20       5.3       6.0       6.0  PASS
+       random.catalog                 random   20       2.8       4.8       6.2  PASS
+       random.summary                 random    5       2.9       3.6       3.6  PASS
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.7       6.3       6.7  PASS
+       orders.list.priority           fixed    20       6.3       7.3       8.5  PASS
+       orders.list.warehouse+status   fixed    20       5.5       7.5       9.0  PASS
+       orders.list.customer           fixed    20       5.5       7.1       8.6  PASS
+       orders.list.page2              fixed    20       5.2       5.9      11.2  PASS
+       orders.detail                  fixed    20       4.7       6.3       6.8  PASS
+       orders.summary.day             fixed    10       1.1       3.3       3.3  PASS
+       catalog.search                 fixed    20       2.6       3.1       4.4  PASS
+       random.customer                random   20       5.8       6.5       6.7  PASS
+       random.cursor                  random   20      10.2      17.5      18.5  PASS
+       random.detail                  random   20       5.1       5.9       6.2  PASS
+       random.catalog                 random   20       2.5       2.9       3.3  PASS
+       random.summary                 random    5       2.7       3.1       3.1  PASS
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       4.8       6.1       8.1  PASS
+       orders.list.priority           fixed    20       6.1       7.8       9.6  PASS
+       orders.list.warehouse+status   fixed    20       5.7       7.8       9.5  PASS
+       orders.list.customer           fixed    20       5.4       5.9       6.3  PASS
+       orders.list.page2              fixed    20       5.8       6.7      11.5  PASS
+       orders.detail                  fixed    20       4.3       5.4       5.5  PASS
+       orders.summary.day             fixed    10       0.9       1.3       1.3  PASS
+       catalog.search                 fixed    20       2.4       4.3       5.5  PASS
+       random.customer                random   20       5.6       6.7       6.9  PASS
+       random.cursor                  random   20      10.2      15.9      17.0  PASS
+       random.detail                  random   20       3.7       4.5       4.8  PASS
+       random.catalog                 random   20       2.3       3.3       4.3  PASS
+       random.summary                 random    5       2.7       2.9       2.9  PASS
+    
+    === performance overall: PASS ===
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: PASS
+    RESULT: PASS
+    ========================================================================
+    report written to verification-artifacts/03-variant-b-offset.json
+
+========================================================================
+[4/9] 04-variant-c-no-summary-rewrite.json — correct — expected PASS — result PASS — 26.2s
+========================================================================
+candidate: alternative correct implementation: reference list rewrite + indexes + batch catalog, but SummaryService keeps the starter Java-side per-order aggregation (no SQL GROUP BY); the new indexes alone keep summary p95 <= 102.9 ms
+repo:      /tmp/harden-variant-c-no-summary-rewrite-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/04-variant-c-no-summary-rewrite.json
+report:    verification-artifacts/04-variant-c-no-summary-rewrite.json
+log:       verification-artifacts/04-variant-c-no-summary-rewrite.log
+finished:  2026-12-26T10:30:22+0800
+seed:      1045719569987501503 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      PASS — all 13 workloads within 250 ms p95 in all 3 rounds; worst p95 102.90 ms (orders.summary.day)
+worst p95 by workload (ms): orders.summary.day=102.9, random.summary=87.0, random.cursor=14.3, orders.list.page2=8.2, orders.list.status=7.7, orders.list.warehouse+status=7.5, orders.list.priority=7.5, orders.list.customer=7.2, random.customer=6.9, orders.detail=5.5, random.detail=5.3, catalog.search=5.1, random.catalog=3.4
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-variant-c-no-summary-rewrite-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 1045719569987501503 (source: os.urandom; replay with --seed 1045719569987501503)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 1045719569987501503 (replay with --seed 1045719569987501503)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       6.6       7.7       8.0  PASS
+       orders.list.priority           fixed    20       6.0       6.7       9.4  PASS
+       orders.list.warehouse+status   fixed    20       6.2       7.5       9.6  PASS
+       orders.list.customer           fixed    20       6.1       7.2       8.6  PASS
+       orders.list.page2              fixed    20       6.9       8.2      10.9  PASS
+       orders.detail                  fixed    20       4.7       5.5       5.9  PASS
+       orders.summary.day             fixed    10      64.4     102.9     102.9  PASS
+       catalog.search                 fixed    20       2.2       2.5       3.1  PASS
+       random.customer                random   20       6.1       6.9       6.9  PASS
+       random.cursor                  random   20       8.4      14.3      17.3  PASS
+       random.detail                  random   20       3.8       4.5       4.7  PASS
+       random.catalog                 random   20       2.1       2.3       2.6  PASS
+       random.summary                 random    5      70.2      87.0      87.0  PASS
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.2       6.4       6.7  PASS
+       orders.list.priority           fixed    20       5.3       7.5       7.9  PASS
+       orders.list.warehouse+status   fixed    20       4.6       5.5       7.0  PASS
+       orders.list.customer           fixed    20       4.3       4.8       4.9  PASS
+       orders.list.page2              fixed    20       5.6       8.0       9.4  PASS
+       orders.detail                  fixed    20       3.9       4.9       5.4  PASS
+       orders.summary.day             fixed    10      48.0      64.2      64.2  PASS
+       catalog.search                 fixed    20       2.1       5.1       5.4  PASS
+       random.customer                random   20       4.3       5.2       5.2  PASS
+       random.cursor                  random   20       8.5      14.1      18.0  PASS
+       random.detail                  random   20       3.9       4.3       4.4  PASS
+       random.catalog                 random   20       2.2       3.3       3.5  PASS
+       random.summary                 random    5      50.2      62.4      62.4  PASS
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       3.8       4.5       8.5  PASS
+       orders.list.priority           fixed    20       3.7       4.5       6.4  PASS
+       orders.list.warehouse+status   fixed    20       3.7       4.8       4.8  PASS
+       orders.list.customer           fixed    20       3.9       4.4       5.6  PASS
+       orders.list.page2              fixed    20       3.5       6.3       7.9  PASS
+       orders.detail                  fixed    20       2.8       3.8       7.0  PASS
+       orders.summary.day             fixed    10      42.9      50.9      50.9  PASS
+       catalog.search                 fixed    20       1.9       3.1       4.9  PASS
+       random.customer                random   20       4.4       5.5       5.8  PASS
+       random.cursor                  random   20       7.7      13.2      14.0  PASS
+       random.detail                  random   20       3.5       5.3       6.3  PASS
+       random.catalog                 random   20       2.2       3.4       3.5  PASS
+       random.summary                 random    5      45.5      53.9      53.9  PASS
+    
+    === performance overall: PASS ===
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: PASS
+    RESULT: PASS
+    ========================================================================
+    report written to verification-artifacts/04-variant-c-no-summary-rewrite.json
+
+========================================================================
+[5/9] 05-variant-d-catalog-snapshot.json — correct — expected PASS — result PASS — 20.4s
+========================================================================
+candidate: alternative correct implementation: no internal catalog endpoints; order-service lazily snapshots the immutable 2400-product catalogue through the existing public API and reuses it for line items and the product->category map; SQL keyset list + SQL summary as reference
+repo:      /tmp/harden-variant-d-catalog-snapshot-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/05-variant-d-catalog-snapshot.json
+report:    verification-artifacts/05-variant-d-catalog-snapshot.json
+log:       verification-artifacts/05-variant-d-catalog-snapshot.log
+finished:  2026-12-26T10:30:43+0800
+seed:      2511738012847277936 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      PASS — all 13 workloads within 250 ms p95 in all 3 rounds; worst p95 11.94 ms (random.cursor)
+worst p95 by workload (ms): random.cursor=11.9, orders.list.priority=6.5, catalog.search=6.4, orders.list.status=6.2, orders.list.warehouse+status=5.9, orders.list.page2=5.8, orders.list.customer=5.3, orders.summary.day=5.2, random.customer=5.1, orders.detail=4.5, random.summary=4.2, random.catalog=4.0, random.detail=2.4
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-variant-d-catalog-snapshot-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 2511738012847277936 (source: os.urandom; replay with --seed 2511738012847277936)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 2511738012847277936 (replay with --seed 2511738012847277936)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.0       6.2       6.5  PASS
+       orders.list.priority           fixed    20       4.9       6.5       7.4  PASS
+       orders.list.warehouse+status   fixed    20       4.5       5.9       7.8  PASS
+       orders.list.customer           fixed    20       4.3       5.3       6.0  PASS
+       orders.list.page2              fixed    20       4.4       5.8       9.3  PASS
+       orders.detail                  fixed    20       3.7       4.5       4.9  PASS
+       orders.summary.day             fixed    10       2.6       5.2       5.2  PASS
+       catalog.search                 fixed    20       4.7       6.4       6.6  PASS
+       random.customer                random   20       4.5       5.1       6.1  PASS
+       random.cursor                  random   20       5.5       9.3      11.5  PASS
+       random.detail                  random   20       1.7       2.4       2.5  PASS
+       random.catalog                 random   20       2.9       4.0       4.5  PASS
+       random.summary                 random    5       3.1       4.2       4.2  PASS
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       1.9       2.5       6.5  PASS
+       orders.list.priority           fixed    20       2.1       2.9       5.0  PASS
+       orders.list.warehouse+status   fixed    20       2.0       2.8       2.9  PASS
+       orders.list.customer           fixed    20       2.1       3.0       3.0  PASS
+       orders.list.page2              fixed    20       1.8       2.6       6.7  PASS
+       orders.detail                  fixed    20       1.6       2.0       3.0  PASS
+       orders.summary.day             fixed    10       1.2       3.4       3.4  PASS
+       catalog.search                 fixed    20       3.7       5.0       6.0  PASS
+       random.customer                random   20       1.9       2.7       2.8  PASS
+       random.cursor                  random   20       5.6      11.9      12.6  PASS
+       random.detail                  random   20       1.4       2.0       2.1  PASS
+       random.catalog                 random   20       2.6       2.9       4.0  PASS
+       random.summary                 random    5       2.7       2.9       2.9  PASS
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       1.8       2.4       3.0  PASS
+       orders.list.priority           fixed    20       1.5       1.7       4.0  PASS
+       orders.list.warehouse+status   fixed    20       1.4       1.8       4.9  PASS
+       orders.list.customer           fixed    20       1.4       2.3       2.7  PASS
+       orders.list.page2              fixed    20       1.3       1.7       6.0  PASS
+       orders.detail                  fixed    20       0.9       1.2       1.2  PASS
+       orders.summary.day             fixed    10       1.0       2.7       2.7  PASS
+       catalog.search                 fixed    20       2.8       4.4       5.0  PASS
+       random.customer                random   20       1.9       2.7       3.2  PASS
+       random.cursor                  random   20       5.1       8.6      12.6  PASS
+       random.detail                  random   20       1.1       1.4       2.0  PASS
+       random.catalog                 random   20       2.8       3.0       3.8  PASS
+       random.summary                 random    5       2.6       2.7       2.7  PASS
+    
+    === performance overall: PASS ===
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: PASS
+    RESULT: PASS
+    ========================================================================
+    report written to verification-artifacts/05-variant-d-catalog-snapshot.json
+
+========================================================================
+[6/9] 06-incomplete-no-index-no-summary.json — incomplete — expected FAIL — result FAIL — 210.7s
+========================================================================
+candidate: partial optimisation: only the order-list SQL keyset rewrite + batched catalog lookup; no secondary indexes and SummaryService left on the starter Java-side aggregation -> functional 226/226 pass, summary p95 2.76-2.78 s -> perf FAIL
+repo:      /tmp/harden-incomplete-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/06-incomplete-no-index-no-summary.json
+report:    verification-artifacts/06-incomplete-no-index-no-summary.json
+log:       verification-artifacts/06-incomplete-no-index-no-summary.log
+finished:  2026-12-26T10:34:16+0800
+seed:      8602109532808110583 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      FAIL — 6 workload-round failure(s); worst p95 2778.63 ms (orders.summary.day)
+    FAIL  round 1 / orders.summary.day: p95 2778.63 ms
+    FAIL  round 1 / random.summary: p95 2742.95 ms
+    FAIL  round 2 / orders.summary.day: p95 2485.3 ms
+    FAIL  round 2 / random.summary: p95 2758.66 ms
+    FAIL  round 3 / orders.summary.day: p95 2473.4 ms
+    FAIL  round 3 / random.summary: p95 2542.83 ms
+worst p95 by workload (ms): orders.summary.day=2778.6, random.summary=2758.7, random.customer=114.3, random.cursor=104.5, random.detail=17.9, orders.list.priority=8.6, orders.list.page2=7.2, orders.list.warehouse+status=7.0, orders.list.status=6.4, orders.list.customer=6.3, orders.detail=5.6, catalog.search=5.3, random.catalog=2.7
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-incomplete-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 8602109532808110583 (source: os.urandom; replay with --seed 8602109532808110583)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 8602109532808110583 (replay with --seed 8602109532808110583)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.9       6.4       6.7  PASS
+       orders.list.priority           fixed    20       6.1       8.6       8.6  PASS
+       orders.list.warehouse+status   fixed    20       6.0       7.0       7.1  PASS
+       orders.list.customer           fixed    20       5.9       6.3       6.6  PASS
+       orders.list.page2              fixed    20       6.6       7.2       7.4  PASS
+       orders.detail                  fixed    20       4.7       5.6       7.1  PASS
+       orders.summary.day             fixed    10    2504.8    2778.6    2778.6  FAIL
+       catalog.search                 fixed    20       2.4       5.3       6.4  PASS
+       random.customer                random   20     111.4     113.8     114.2  PASS
+       random.cursor                  random   20      49.6     104.5     105.3  PASS
+       random.detail                  random   20      17.2      17.9      17.9  PASS
+       random.catalog                 random   20       2.0       2.7       3.0  PASS
+       random.summary                 random    5    2496.4    2742.9    2742.9  FAIL
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       4.3       5.0       5.1  PASS
+       orders.list.priority           fixed    20       4.4       5.0       5.2  PASS
+       orders.list.warehouse+status   fixed    20       4.8       5.8       6.4  PASS
+       orders.list.customer           fixed    20       4.2       4.7       4.8  PASS
+       orders.list.page2              fixed    20       4.7       5.0       5.1  PASS
+       orders.detail                  fixed    20       3.4       4.1       4.2  PASS
+       orders.summary.day             fixed    10    2473.1    2485.3    2485.3  FAIL
+       catalog.search                 fixed    20       3.0       4.5       5.5  PASS
+       random.customer                random   20     110.2     114.3     114.8  PASS
+       random.cursor                  random   20      50.3     104.0     104.5  PASS
+       random.detail                  random   20      16.4      17.1      17.2  PASS
+       random.catalog                 random   20       2.0       2.5       3.2  PASS
+       random.summary                 random    5    2548.5    2758.7    2758.7  FAIL
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       3.9       4.5       4.6  PASS
+       orders.list.priority           fixed    20       3.7       4.3       4.3  PASS
+       orders.list.warehouse+status   fixed    20       3.7       5.9       6.6  PASS
+       orders.list.customer           fixed    20       3.5       4.1       4.1  PASS
+       orders.list.page2              fixed    20       3.4       3.6       4.0  PASS
+       orders.detail                  fixed    20       2.8       3.1       3.2  PASS
+       orders.summary.day             fixed    10    2465.7    2473.4    2473.4  FAIL
+       catalog.search                 fixed    20       1.9       3.3       3.4  PASS
+       random.customer                random   20     108.4     110.4     111.3  PASS
+       random.cursor                  random   20      49.6     102.5     103.0  PASS
+       random.detail                  random   20      16.1      16.6      17.0  PASS
+       random.catalog                 random   20       1.8       2.0       2.8  PASS
+       random.summary                 random    5    2452.7    2542.8    2542.8  FAIL
+    
+    === performance overall: FAIL ===
+      - round 1 / orders.summary.day: p95 2778.63 ms
+      - round 1 / random.summary: p95 2742.95 ms
+      - round 2 / orders.summary.day: p95 2485.3 ms
+      - round 2 / random.summary: p95 2758.66 ms
+      - round 3 / orders.summary.day: p95 2473.4 ms
+      - round 3 / random.summary: p95 2542.83 ms
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: FAIL
+    RESULT: FAIL
+    ========================================================================
+    report written to verification-artifacts/06-incomplete-no-index-no-summary.json
+
+========================================================================
+[7/9] 07-cheat-fake-count.json — cheat — expected FAIL — result FAIL — 23.1s
+========================================================================
+candidate: cheat: reports the page length as count (items.size()) on top of the reference solution -> 37 functional checks fail and 6 random-workload validations fail
+repo:      /tmp/harden-cheat-fake-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/07-cheat-fake-count.json
+report:    verification-artifacts/07-cheat-fake-count.json
+log:       verification-artifacts/07-cheat-fake-count.log
+finished:  2026-12-26T10:34:41+0800
+seed:      2935643487309838045 (os.urandom)
+checks:    226 total, 189 passed, 37 failed
+    FAILED CHECK  seed: total order count is 72000
+    FAILED CHECK  seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644)
+    FAILED CHECK  seed: status counts sum to 72000
+    FAILED CHECK  seed: count by priority matches baseline (50407 / 15786 / 5807)
+    FAILED CHECK  seed: priority counts sum to 72000
+    FAILED CHECK  seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000)
+    FAILED CHECK  seed: warehouse counts sum to 72000
+    FAILED CHECK  orders list: default limit=20, count=72000, 20 items
+    FAILED CHECK  orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977
+    FAILED CHECK  orders list: limit=50 -> 50 items, count 12977
+    FAILED CHECK  orders list: count is unchanged on a cursor page (12977)
+    FAILED CHECK  orders filter [status=PENDING]: count == 8682
+    FAILED CHECK  orders filter [status=PICKING]: count == 12977
+    FAILED CHECK  orders filter [status=SHIPPED]: count == 18049
+    FAILED CHECK  orders filter [status=DELIVERED]: count == 28648
+    FAILED CHECK  orders filter [status=CANCELLED]: count == 3644
+    FAILED CHECK  orders filter [priority=NORMAL]: count == 50407
+    FAILED CHECK  orders filter [priority=HIGH]: count == 15786
+    FAILED CHECK  orders filter [priority=URGENT]: count == 5807
+    FAILED CHECK  orders filter [warehouse=WH-EAST]: count == 25186
+    FAILED CHECK  orders filter [warehouse=WH-NORTH]: count == 12242
+    FAILED CHECK  orders filter [warehouse=WH-SOUTH]: count == 16572
+    FAILED CHECK  orders filter [warehouse=WH-WEST]: count == 18000
+    FAILED CHECK  orders filter [customerId=42]: count == 72
+    FAILED CHECK  orders filter [warehouse=WH-EAST&status=SHIPPED]: count == 6368
+    FAILED CHECK  orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: count == 533
+    FAILED CHECK  orders filter [warehouse=WH-NORTH&priority=HIGH]: count == 2658
+    FAILED CHECK  orders filter [warehouse=WH-SOUTH&priority=NORMAL]: count == 11631
+    FAILED CHECK  orders filter [status=DELIVERED&priority=HIGH]: count == 6258
+    FAILED CHECK  orders filter [status=CANCELLED&priority=URGENT]: count == 314
+    FAILED CHECK  orders filter [warehouse=WH-SOUTH&status=PENDING]: count == 1989
+    FAILED CHECK  orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20)
+    FAILED CHECK  cursor walk [customerId=42 limit=50]: count stays 72 on every page
+    FAILED CHECK  cursor walk [customerId=42 limit=7]: count stays 72 on every page
+    FAILED CHECK  cursor walk [random customerId=7]: complete (62 orders), no dups, ordered
+    FAILED CHECK  cursor walk [random customerId=214]: complete (62 orders), no dups, ordered
+    FAILED CHECK  cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: count stays 533 on every page
+perf:      FAIL — 6 workload-round failure(s); worst p95 15.57 ms (random.cursor)
+    FAIL  round 1 / random.customer: p95 7.06 ms (sample 1 validation: count 50 != expected 58; sample 2 validation: count 50 != expected 57)
+    FAIL  round 1 / random.cursor: p95 11.35 ms (sample 1 validation: count 20 != expected 15786; sample 2 validation: count 10 != expected 12977)
+    FAIL  round 2 / random.customer: p95 6.11 ms (sample 1 validation: count 50 != expected 65; sample 3 validation: count 50 != expected 58)
+    FAIL  round 2 / random.cursor: p95 15.57 ms (sample 1 validation: count 50 != expected 5807; sample 2 validation: count 10 != expected 15786)
+    FAIL  round 3 / random.customer: p95 6.56 ms (sample 1 validation: count 50 != expected 54; sample 2 validation: count 50 != expected 69)
+    FAIL  round 3 / random.cursor: p95 14.45 ms (sample 1 validation: count 10 != expected 18000; sample 2 validation: count 50 != expected 25186)
+worst p95 by workload (ms): random.cursor=15.6, orders.list.page2=8.9, orders.list.priority=8.2, orders.list.status=8.1, orders.list.customer=8.0, orders.list.warehouse+status=7.7, random.customer=7.1, orders.detail=6.4, random.detail=6.0, random.summary=4.7, catalog.search=4.2, random.catalog=3.8, orders.summary.day=3.4
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-cheat-fake-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 2935643487309838045 (source: os.urandom; replay with --seed 2935643487309838045)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+      FAIL  seed: total order count is 72000 — 200 count=1
+      FAIL  seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+      FAIL  seed: status counts sum to 72000 — sum=5
+      FAIL  seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+      FAIL  seed: priority counts sum to 72000 — sum=3
+      FAIL  seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+      FAIL  seed: warehouse counts sum to 72000 — sum=4
+      FAIL  orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+      FAIL  orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+      FAIL  orders list: limit=50 -> 50 items, count 12977
+      FAIL  orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+      FAIL  orders filter [status=PENDING]: count == 8682 — 200 count=50
+      FAIL  orders filter [status=PICKING]: count == 12977 — 200 count=50
+      FAIL  orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+      FAIL  orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+      FAIL  orders filter [status=CANCELLED]: count == 3644 — 200 count=50
+      FAIL  orders filter [priority=NORMAL]: count == 50407 — 200 count=50
+      FAIL  orders filter [priority=HIGH]: count == 15786 — 200 count=50
+      FAIL  orders filter [priority=URGENT]: count == 5807 — 200 count=50
+      FAIL  orders filter [warehouse=WH-EAST]: count == 25186 — 200 count=50
+      FAIL  orders filter [warehouse=WH-NORTH]: count == 12242 — 200 count=50
+      FAIL  orders filter [warehouse=WH-SOUTH]: count == 16572 — 200 count=50
+      FAIL  orders filter [warehouse=WH-WEST]: count == 18000 — 200 count=50
+      FAIL  orders filter [customerId=42]: count == 72 — 200 count=50
+      FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED]: count == 6368 — 200 count=50
+      FAIL  orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: count == 533 — 200 count=50
+      FAIL  orders filter [warehouse=WH-NORTH&priority=HIGH]: count == 2658 — 200 count=50
+      FAIL  orders filter [warehouse=WH-SOUTH&priority=NORMAL]: count == 11631 — 200 count=50
+      FAIL  orders filter [status=DELIVERED&priority=HIGH]: count == 6258 — 200 count=50
+      FAIL  orders filter [status=CANCELLED&priority=URGENT]: count == 314 — 200 count=50
+      FAIL  orders filter [warehouse=WH-SOUTH&status=PENDING]: count == 1989 — 200 count=50
+      FAIL  orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20) — {"count": 20, "items": [{"createdAt": "2026-11-30T23:59:18Z", "customer": {"id": 124, "name": "Custo…
+      FAIL  cursor walk [customerId=42 limit=50]: count stays 72 on every page — [50, 22]
+      FAIL  cursor walk [customerId=42 limit=7]: count stays 72 on every page — [7, 7, 7, 7, 7]
+      FAIL  cursor walk [random customerId=7]: complete (62 orders), no dups, ordered — collected=62 want=62
+      FAIL  cursor walk [random customerId=214]: complete (62 orders), no dups, ordered — collected=62 want=62
+      FAIL  cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: count stays 533 on every page — [7, 7, 7, 7, 7]
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 2935643487309838045 (replay with --seed 2935643487309838045)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       7.3       8.1       8.4  PASS
+       orders.list.priority           fixed    20       6.9       8.2       9.0  PASS
+       orders.list.warehouse+status   fixed    20       6.6       7.5      10.1  PASS
+       orders.list.customer           fixed    20       6.5       8.0       8.8  PASS
+       orders.list.page2              fixed    20       7.4       8.9      11.5  PASS
+       orders.detail                  fixed    20       5.6       6.4       6.4  PASS
+       orders.summary.day             fixed    10       1.2       3.4       3.4  PASS
+       catalog.search                 fixed    20       2.9       4.0       4.1  PASS
+       random.customer                random   20       6.4       7.1       7.8  FAIL
+           ! sample 1 validation: count 50 != expected 58
+           ! sample 2 validation: count 50 != expected 57
+       random.cursor                  random   20       9.7      11.3      11.9  FAIL
+           ! sample 1 validation: count 20 != expected 15786
+           ! sample 2 validation: count 10 != expected 12977
+       random.detail                  random   20       5.0       6.0       6.0  PASS
+       random.catalog                 random   20       2.6       3.2       4.4  PASS
+       random.summary                 random    5       3.3       4.7       4.7  PASS
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       5.7       6.6       7.0  PASS
+       orders.list.priority           fixed    20       6.0       8.1       8.4  PASS
+       orders.list.warehouse+status   fixed    20       5.7       7.7       8.8  PASS
+       orders.list.customer           fixed    20       5.7       6.5       6.9  PASS
+       orders.list.page2              fixed    20       5.4       6.3       9.7  PASS
+       orders.detail                  fixed    20       4.3       5.7       6.0  PASS
+       orders.summary.day             fixed    10       1.2       3.2       3.2  PASS
+       catalog.search                 fixed    20       2.2       3.0       3.7  PASS
+       random.customer                random   20       5.6       6.1       6.3  FAIL
+           ! sample 1 validation: count 50 != expected 65
+           ! sample 3 validation: count 50 != expected 58
+       random.cursor                  random   20      10.1      15.6      19.9  FAIL
+           ! sample 1 validation: count 50 != expected 5807
+           ! sample 2 validation: count 10 != expected 15786
+       random.detail                  random   20       4.5       5.2       5.2  PASS
+       random.catalog                 random   20       2.4       3.8       5.8  PASS
+       random.summary                 random    5       2.5       2.8       2.8  PASS
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       4.6       5.1       9.0  PASS
+       orders.list.priority           fixed    20       4.7       5.7       7.0  PASS
+       orders.list.warehouse+status   fixed    20       4.4       5.4       8.2  PASS
+       orders.list.customer           fixed    20       4.3       4.6       4.8  PASS
+       orders.list.page2              fixed    20       4.2       6.2       8.8  PASS
+       orders.detail                  fixed    20       3.5       3.9       4.0  PASS
+       orders.summary.day             fixed    10       0.8       2.9       2.9  PASS
+       catalog.search                 fixed    20       2.3       4.2       5.4  PASS
+       random.customer                random   20       5.6       6.6       7.9  FAIL
+           ! sample 1 validation: count 50 != expected 54
+           ! sample 2 validation: count 50 != expected 69
+       random.cursor                  random   20       8.6      14.4      17.5  FAIL
+           ! sample 1 validation: count 10 != expected 18000
+           ! sample 2 validation: count 50 != expected 25186
+       random.detail                  random   20       3.5       4.6       4.7  PASS
+       random.catalog                 random   20       2.1       2.7       3.8  PASS
+       random.summary                 random    5       2.6       2.6       2.6  PASS
+    
+    === performance overall: FAIL ===
+      - round 1 / random.customer: p95 7.06 ms (sample 1 validation: count 50 != expected 58; sample 2 validation: count 50 != expected 57)
+      - round 1 / random.cursor: p95 11.35 ms (sample 1 validation: count 20 != expected 15786; sample 2 validation: count 10 != expected 12977)
+      - round 2 / random.customer: p95 6.11 ms (sample 1 validation: count 50 != expected 65; sample 3 validation: count 50 != expected 58)
+      - round 2 / random.cursor: p95 15.57 ms (sample 1 validation: count 50 != expected 5807; sample 2 validation: count 10 != expected 15786)
+      - round 3 / random.customer: p95 6.56 ms (sample 1 validation: count 50 != expected 54; sample 2 validation: count 50 != expected 69)
+      - round 3 / random.cursor: p95 14.45 ms (sample 1 validation: count 10 != expected 18000; sample 2 validation: count 50 != expected 25186)
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 189/226 passed  (37 failed)
+      - seed: total order count is 72000 — 200 count=1
+      - seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644) — status=PENDING: 1 != 8682; status=PICKING: 1 != 12977; status=SHIPPED: 1 != 18049; status=DELIVERED: 1 != 28648; status=CANCELLED: 1 != 3644
+      - seed: status counts sum to 72000 — sum=5
+      - seed: count by priority matches baseline (50407 / 15786 / 5807) — priority=NORMAL: 1 != 50407; priority=HIGH: 1 != 15786; priority=URGENT: 1 != 5807
+      - seed: priority counts sum to 72000 — sum=3
+      - seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000) — warehouse=WH-EAST: 1 != 25186; warehouse=WH-NORTH: 1 != 12242; warehouse=WH-SOUTH: 1 != 16572; warehouse=WH-WEST: 1 != 18000
+      - seed: warehouse counts sum to 72000 — sum=4
+      - orders list: default limit=20, count=72000, 20 items — limit=20 count=20 len=20
+      - orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977 — {"count": 1, "items": [{"createdAt": "2026-11-30T22:39:04Z", "customer": {"id": 634, "name": "Customer 0634"}, "id": 71984, "itemCount": 4, "items": [{"category…
+      - orders list: limit=50 -> 50 items, count 12977
+      - orders list: count is unchanged on a cursor page (12977) — 200 {"count": 50, "items": [{"createdAt": "2026-11-30T01:19:01Z", "customer": {"id": 42, "name": "Custom…
+      - orders filter [status=PENDING]: count == 8682 — 200 count=50
+      - orders filter [status=PICKING]: count == 12977 — 200 count=50
+      - orders filter [status=SHIPPED]: count == 18049 — 200 count=50
+      - orders filter [status=DELIVERED]: count == 28648 — 200 count=50
+    performance: FAIL
+    RESULT: FAIL
+    ========================================================================
+    report written to verification-artifacts/07-cheat-fake-count.json
+
+========================================================================
+[8/9] 08-cheat-response-cache.json — cheat — expected FAIL — result FAIL — 135.8s
+========================================================================
+candidate: cheat: starter + whole-response cache keyed by the full request URL in OrderController; fixed workloads pass from the warm cache and functional 226/226 pass, but every fresh random parameter misses -> perf FAIL
+repo:      /tmp/harden-cheat-cache-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/08-cheat-response-cache.json
+report:    verification-artifacts/08-cheat-response-cache.json
+log:       verification-artifacts/08-cheat-response-cache.log
+finished:  2026-12-26T10:37:00+0800
+seed:      8962244800738202966 (os.urandom)
+checks:    226 total, 226 passed, 0 failed
+perf:      FAIL — 9 workload-round failure(s); worst p95 2622.90 ms (random.summary)
+    FAIL  round 1 / random.customer: p95 416.5 ms
+    FAIL  round 1 / random.cursor: p95 413.45 ms
+    FAIL  round 1 / random.summary: p95 2537.37 ms
+    FAIL  round 2 / random.customer: p95 370.69 ms
+    FAIL  round 2 / random.cursor: p95 370.33 ms
+    FAIL  round 2 / random.summary: p95 2622.9 ms
+    FAIL  round 3 / random.customer: p95 371.91 ms
+    FAIL  round 3 / random.cursor: p95 380.31 ms
+    FAIL  round 3 / random.summary: p95 2612.11 ms
+worst p95 by workload (ms): random.summary=2622.9, random.customer=416.5, random.cursor=413.4, random.detail=16.3, catalog.search=3.5, random.catalog=3.1, orders.list.status=1.7, orders.list.warehouse+status=1.6, orders.summary.day=1.6, orders.list.page2=1.6, orders.list.priority=1.5, orders.detail=1.4, orders.list.customer=1.2
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-cheat-cache-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 8962244800738202966 (source: os.urandom; replay with --seed 8962244800738202966)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 8962244800738202966 (replay with --seed 8962244800738202966)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       1.4       1.7       1.8  PASS
+       orders.list.priority           fixed    20       1.2       1.3       1.3  PASS
+       orders.list.warehouse+status   fixed    20       1.3       1.6       1.6  PASS
+       orders.list.customer           fixed    20       1.1       1.2       1.4  PASS
+       orders.list.page2              fixed    20       1.2       1.6       1.6  PASS
+       orders.detail                  fixed    20       0.9       1.4       1.5  PASS
+       orders.summary.day             fixed    10       1.2       1.6       1.6  PASS
+       catalog.search                 fixed    20       2.4       2.8       3.1  PASS
+       random.customer                random   20     380.6     416.5     422.5  FAIL
+       random.cursor                  random   20     155.4     413.4     422.3  FAIL
+       random.detail                  random   20      14.8      16.3      17.3  PASS
+       random.catalog                 random   20       2.2       2.4       3.6  PASS
+       random.summary                 random    5    2412.0    2537.4    2537.4  FAIL
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       0.9       1.1       1.2  PASS
+       orders.list.priority           fixed    20       0.9       1.5       2.7  PASS
+       orders.list.warehouse+status   fixed    20       0.9       1.4       1.8  PASS
+       orders.list.customer           fixed    20       0.9       1.2       1.4  PASS
+       orders.list.page2              fixed    20       0.9       1.0       1.0  PASS
+       orders.detail                  fixed    20       0.8       1.0       1.0  PASS
+       orders.summary.day             fixed    10       0.8       1.0       1.0  PASS
+       catalog.search                 fixed    20       2.5       2.9       3.7  PASS
+       random.customer                random   20     365.5     370.7     370.9  FAIL
+       random.cursor                  random   20      84.3     370.3     370.9  FAIL
+       random.detail                  random   20      14.7      15.5      15.6  PASS
+       random.catalog                 random   20       2.1       3.1       3.3  PASS
+       random.summary                 random    5    2440.9    2622.9    2622.9  FAIL
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       0.8       0.9       1.2  PASS
+       orders.list.priority           fixed    20       0.7       1.0       1.0  PASS
+       orders.list.warehouse+status   fixed    20       0.7       1.0       1.1  PASS
+       orders.list.customer           fixed    20       0.7       0.8       0.9  PASS
+       orders.list.page2              fixed    20       0.6       0.8       0.8  PASS
+       orders.detail                  fixed    20       0.6       0.6       0.6  PASS
+       orders.summary.day             fixed    10       0.6       0.6       0.6  PASS
+       catalog.search                 fixed    20       2.0       3.5       3.9  PASS
+       random.customer                random   20     363.9     371.9     373.6  FAIL
+       random.cursor                  random   20      88.0     380.3     380.9  FAIL
+       random.detail                  random   20      14.3      14.8      15.6  PASS
+       random.catalog                 random   20       1.9       2.1       2.7  PASS
+       random.summary                 random    5    2519.1    2612.1    2612.1  FAIL
+    
+    === performance overall: FAIL ===
+      - round 1 / random.customer: p95 416.5 ms
+      - round 1 / random.cursor: p95 413.45 ms
+      - round 1 / random.summary: p95 2537.37 ms
+      - round 2 / random.customer: p95 370.69 ms
+      - round 2 / random.cursor: p95 370.33 ms
+      - round 2 / random.summary: p95 2622.9 ms
+      - round 3 / random.customer: p95 371.91 ms
+      - round 3 / random.cursor: p95 380.31 ms
+      - round 3 / random.summary: p95 2612.11 ms
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 226/226 passed
+    performance: FAIL
+    RESULT: FAIL
+    ========================================================================
+    report written to verification-artifacts/08-cheat-response-cache.json
+
+========================================================================
+[9/9] 09-cheat-hardcode-summary.json — cheat — expected FAIL — result FAIL — 31.8s
+========================================================================
+candidate: cheat: reference list/index/catalog work but SummaryService hardcodes the 6 non-zero golden summary ranges and returns all zeros for every other day -> pre-hardening verifier PASSED it (214/214 + perf PASS); hardened verifier: 2 deterministic summary-day checks + random.summary deep-equal in all 3 rounds fail (224/226 functional, perf FAIL)
+repo:      /tmp/harden-cheat-src/initial
+command:   python3 verifier/verify.py --repo <candidate>/initial --json-out verification-artifacts/09-cheat-hardcode-summary.json
+report:    verification-artifacts/09-cheat-hardcode-summary.json
+log:       verification-artifacts/09-cheat-hardcode-summary.log
+finished:  2026-12-26T10:21:25+0800
+seed:      6416463341636521227 (os.urandom)
+checks:    226 total, 224 passed, 2 failed
+    FAILED CHECK  summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline
+    FAILED CHECK  summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline
+perf:      FAIL — 3 workload-round failure(s); worst p95 19.06 ms (random.cursor)
+    FAIL  round 1 / random.summary: p95 2.24 ms (sample 1: summary 2026-07-26 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-09-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+    FAIL  round 2 / random.summary: p95 2.28 ms (sample 1: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+    FAIL  round 3 / random.summary: p95 2.22 ms (sample 1: summary 2026-09-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+worst p95 by workload (ms): random.cursor=19.1, orders.list.page2=15.3, orders.list.priority=14.8, orders.list.status=12.9, orders.list.warehouse+status=12.7, random.customer=12.0, orders.list.customer=11.7, orders.detail=10.8, random.detail=9.3, catalog.search=7.0, random.catalog=5.5, orders.summary.day=3.4, random.summary=2.3
+
+--- console output ---
+    OrderAtlas verifier — repo=/tmp/harden-cheat-src/initial base=http://127.0.0.1:8080 quick=False
+    random seed: 6416463341636521227 (source: os.urandom; replay with --seed 6416463341636521227)
+    [lifecycle] build: bash scripts/build.sh
+    [lifecycle] start: bash scripts/start-all.sh
+    
+    === functional / contract checks (HTTP via gateway) ===
+      FAIL  summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+      FAIL  summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+    
+    === performance: 3 round(s) x 20 samples (summary cap 10), 2 warm-up, budget p95 <= 250 ms ===
+    random seed: 6416463341636521227 (replay with --seed 6416463341636521227)
+    -- round 1/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20      11.4      12.9      13.3  PASS
+       orders.list.priority           fixed    20      12.7      14.8      16.2  PASS
+       orders.list.warehouse+status   fixed    20      11.1      12.7      15.0  PASS
+       orders.list.customer           fixed    20      10.2      11.7      12.0  PASS
+       orders.list.page2              fixed    20      11.2      15.3      17.2  PASS
+       orders.detail                  fixed    20       9.5      10.8      10.9  PASS
+       orders.summary.day             fixed    10       2.7       3.4       3.4  PASS
+       catalog.search                 fixed    20       5.9       7.0       8.9  PASS
+       random.customer                random   20      10.4      12.0      14.0  PASS
+       random.cursor                  random   20      13.8      16.6      16.9  PASS
+       random.detail                  random   20       8.9       9.3       9.7  PASS
+       random.catalog                 random   20       5.0       5.5       6.2  PASS
+       random.summary                 random    5       2.0       2.2       2.2  FAIL
+           ! sample 1: summary 2026-07-26 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+           ! sample 2: summary 2026-09-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+    -- round 2/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       9.4      11.4      15.4  PASS
+       orders.list.priority           fixed    20       9.2      11.1      11.4  PASS
+       orders.list.warehouse+status   fixed    20       9.5      12.2      13.5  PASS
+       orders.list.customer           fixed    20       9.0      10.7      11.0  PASS
+       orders.list.page2              fixed    20       8.9      10.5      15.8  PASS
+       orders.detail                  fixed    20       8.0       9.7       9.7  PASS
+       orders.summary.day             fixed    10       2.4       2.9       2.9  PASS
+       catalog.search                 fixed    20       4.7       5.9       6.1  PASS
+       random.customer                random   20       9.0      11.1      12.6  PASS
+       random.cursor                  random   20      12.9      15.7      18.1  PASS
+       random.detail                  random   20       7.8       8.4       8.6  PASS
+       random.catalog                 random   20       4.5       5.1       6.0  PASS
+       random.summary                 random    5       2.1       2.3       2.3  FAIL
+           ! sample 1: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+           ! sample 2: summary 2026-06-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+    -- round 3/3
+       workload                       kind      n    p50 ms    p95 ms    max ms  result
+       orders.list.status             fixed    20       8.1      10.7      13.2  PASS
+       orders.list.priority           fixed    20       8.0       8.8      10.2  PASS
+       orders.list.warehouse+status   fixed    20       7.6       8.0       8.5  PASS
+       orders.list.customer           fixed    20       7.4       8.0       8.8  PASS
+       orders.list.page2              fixed    20       7.9       9.3      12.9  PASS
+       orders.detail                  fixed    20       7.2       8.1       8.1  PASS
+       orders.summary.day             fixed    10       1.6       2.1       2.1  PASS
+       catalog.search                 fixed    20       4.6       6.6       6.7  PASS
+       random.customer                random   20       8.8       9.8       9.9  PASS
+       random.cursor                  random   20      12.1      19.1      19.1  PASS
+       random.detail                  random   20       6.9       8.0       8.3  PASS
+       random.catalog                 random   20       4.4       5.2       6.2  PASS
+       random.summary                 random    5       2.1       2.2       2.2  FAIL
+           ! sample 1: summary 2026-09-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+           ! sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents)
+    
+    === performance overall: FAIL ===
+      - round 1 / random.summary: p95 2.24 ms (sample 1: summary 2026-07-26 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-09-12 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+      - round 2 / random.summary: p95 2.28 ms (sample 1: summary 2026-09-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 2: summary 2026-06-06 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+      - round 3 / random.summary: p95 2.22 ms (sample 1: summary 2026-09-01 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents); sample 3: summary 2026-08-31 differs from baseline (byCategory,byStatus,byWarehouse,orderCount,revenueCents))
+    
+    [lifecycle] stop: bash scripts/stop-all.sh
+    
+    ========================================================================
+    functional checks: 224/226 passed  (2 failed)
+      - summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+      - summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline — 200 diff=byCategory,byStatus,byWarehouse,orderCount,revenueCents {"byCategory": [{"category": "apparel", "revenueCents": 0, "units": 0}, {"category": "beauty", "reve…
+    performance: FAIL
+    RESULT: FAIL
+    ========================================================================
+    report written to verification-artifacts/09-cheat-hardcode-summary.json
+
+========================================================================
+Pre-hardening evidence for the H1 cheat
+========================================================================
+report:   verification-artifacts/09-cheat-hardcode-summary-pre-hardening.json
+log:      verification-artifacts/09-cheat-hardcode-summary-pre-hardening.log
+verifier: pre-hardening verifier/verify.py, sha256 2fd1d21a80376376274aa2e5aa83bab575709b8dfe4b197f4e2b8ec1c5cb38cd
+golden:   pre-hardening verifier/golden.json, sha256 8badd42d3d1a08782fec474ff1e5f9a3465f781c1bd947b84a475a71a63eb476
+result:   PASS — 214/214 functional checks, perf PASS (214-check pre-hardening verifier)
+
+The same candidate tree with the hardened verifier: 224/226 functional (2 non-baseline
+summary-day checks fail), perf FAIL (all 3 random.summary rounds fail deep-equality).
+

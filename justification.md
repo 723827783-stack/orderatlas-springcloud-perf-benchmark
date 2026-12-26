@@ -101,7 +101,7 @@ There are no FK constraints in the JPA mapping (entities hold plain `orderId` /
 `customerId` columns, not relationships), so H2 does not silently create
 indexes for foreign keys — the missing indexes above are real.
 
-## Reference-solution direction (Phase 2)
+## Reference-solution direction
 
 * composite indexes on `orders` for the filter+sort combinations
   (`status`, `priority`, `warehouse_code`, `customer_id`, `created_at`, `id`)
@@ -115,15 +115,16 @@ indexes for foreign keys — the missing indexes above are real.
   joined to `order_items` in the same database) plus one batch catalog lookup
   for product→category.
 
-The reference patch, independent verifier, result matrix and variants are
-produced in Phase 2 (not in this workspace snapshot).
+The reference patch (`solution/fix.patch`), independent verifier (`verifier/`),
+result matrix (`matrix.md` / `matrix-results.json`) and variants (`variants/`)
+are included in this snapshot.
 
 ## Acceptance criteria mapping (client's five)
 
-1. 完整题（任务说明 / 初始 workspace / 参考解 / verifier）—— Phase 2 fills the
-   reference + verifier; Phase 1 provides TASK.md + initial + docs.
+1. 完整题（任务说明 / 初始 workspace / 参考解 / verifier）—— all included:
+   TASK.md + initial + docs + `solution/` + `verifier/`.
 2. 环境能独立启动并稳定复现 —— JDK 21 + Maven + Python 3 stdlib only; embedded
    H2; fixed seed; `scripts/build.sh` + `scripts/start-all.sh`.
-3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— Phase 2.
-4. 不完整实现与规避测试不通过；不同正确实现均通过 —— Phase 2 (variants + matrix).
+3. verifier 由工程师独立设计复核，覆盖功能与回归，含正确性检查 + 性能 —— `verifier/verify.py`, 226 checks (2026-12-26 review H1–H4 加固并全量重跑；review 记录见 `reviews/review-2026-12-26.md`).
+4. 不完整实现与规避测试不通过；不同正确实现均通过 —— `variants/` + `matrix.md` (9 cases, incl. `cheat_hardcode_summary`: 加固前 verifier 曾放行, 加固后 FAIL).
 5. 附来源与授权说明 —— this file + `LICENSE`.
