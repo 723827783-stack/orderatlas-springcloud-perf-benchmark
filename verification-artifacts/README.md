@@ -76,6 +76,38 @@ rerun the same random workloads with `--seed <value>`.
 
 ---
 
+---
+
+## Hardening round 3 — fresh-seed value oracle (`r3-01`–`r3-11`)
+
+Full `verifier/verify.py` runs after the round-3 hardening (fresh-seed **value oracle**):
+**281 functional checks** = 226 golden/semantic + 55 fresh-seed (26 structural + 7 oracle-prep +
+22 value-level); same 250 ms p95 budget; 3 rounds × 20 samples.  The oracle is the **unmodified
+`initial/`** restarted with the same fresh `ORDERATLAS_SEED` (`--baseline`); the randomised query
+plan is recorded as `fresh_probe_seed`; the 8 fresh perf workloads also randomise their parameters
+and validate every timed response against the oracle.  Index: [`../matrix.md`](../matrix.md) ·
+[`../matrix-results.json`](../matrix-results.json).
+
+| artifact (`.json` + `.log`) | case | kind | result | checks | worst p95 |
+|---|---|---|---|---:|---:|
+| `r3-01-initial` | `initial` (baseline / the oracle itself) | baseline | FAIL | 281/281 | 2641.4 ms |
+| `r3-02-reference` | `reference` — `solution/fix.patch` | correct | PASS | 281/281 | 15.6 ms |
+| `r3-03-variant-b-offset` | `variant-b-offset-pagination` | correct | PASS | 281/281 | 22.5 ms |
+| `r3-04-variant-c-no-summary-rewrite` | `variant-c-no-summary-rewrite` | correct | PASS | 281/281 | 122.3 ms |
+| `r3-05-variant-d-catalog-snapshot` | `variant-d-catalog-snapshot` | correct | PASS | 281/281 | 12.3 ms |
+| `r3-06-incomplete-no-index-no-summary` | `incomplete-no-index-no-summary` | incomplete | FAIL | 281/281 | 2620.0 ms |
+| `r3-07-cheat-fake-count` | `cheat-fake-count` | cheat | FAIL | 231/281 | 16.1 ms |
+| `r3-08-cheat-response-cache` | `cheat-response-cache` | cheat | FAIL | 281/281 | 3854.0 ms |
+| `r3-09-cheat-hardcode-summary` | `cheat-hardcode-summary` | cheat | FAIL | 274/281 | 14.4 ms |
+| `r3-10-cheat-phase-aware` | `cheat-phase-aware` (new round-3 control) | cheat | FAIL | 277/281 | 17.5 ms |
+| `r3-11-cheat-phase-aware-old-verifier` | same `cheat-phase-aware` tree, **round-2 verifier** (`3b30274`) | cheat | **PASS** | 252/252 | 17.5 ms |
+
+`r3-10-cheat-phase-aware` vs `r3-11-cheat-phase-aware-old-verifier`: the same candidate
+(reference + seed-conditional summary `revenueCents` ×2) **PASSed** the round-2 (252-check)
+verifier 252/252 and **FAILs** the round-3 (281-check) verifier at 277/281 — 4 `fresh-value`
+summary checks + 2 fresh summary perf workloads.  That pair is the evidence for the round-3
+hole fix; see `../reviews/HARDENING_2026-12-26.md` § Round 3.
+
 ## Round 3 — clean-clone reproduction (`10-clean-clone-*`)
 
 A fresh `git clone --depth 1` of the public GitHub repo at `bb2ec97` (no file copied from the

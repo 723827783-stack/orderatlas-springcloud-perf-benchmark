@@ -18,9 +18,9 @@
 * **阶段 1（本快照）**：题目设计、`initial/` 初始 workspace（可构建、可启动、功能正确但慢）、
   `initial/docs/API.md` 规范契约、`initial/README.md`、`TASK.md`、`PROMPT.md`、顶层 `README.md`、
   来源/许可说明 `justification.md` + `LICENSE`、初始实测（`verification-artifacts/`）。
-* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **252 checks**
-  = 226 golden 语义检查 + 26 fresh-seed 结构检查，含随机 fresh 参数 workload 与 183 天逐日 summary
-  golden oracle）、`variants/`、`matrix.md` / `matrix-results.json`、`verification-log.txt`。
+* **阶段 2**：`solution/fix.patch` 参考解、独立 `verifier/`（2026-12-26 review 加固后 **281 checks**
+  = 226 golden 语义检查 + 55 fresh-seed 检查（26 结构 + 7 oracle 准备 + 22 值级），含随机 fresh 参数
+  workload 与 183 天逐日 summary golden oracle）、`variants/`、`matrix.md` / `matrix-results.json`、`verification-log.txt`。
 * **阶段 3（本快照）**：加固后全量重跑 9 个 case——参考解 252/252、3 轮 perf 全 PASS，3 个其它正确
   variant 同样 PASS，1 个 incomplete 与 3 个 cheat FAIL（含 `cheat_hardcode_summary`）；全部 report
   与 console log 见 `verification-artifacts/`（`01`–`09`）。
@@ -38,6 +38,21 @@
   另做 1 轮 × 5 次 × 8 个固定 workload 的精简性能探针（p95 ≤ 250 ms）。report 记录 `fresh_seed` /
   `fresh_seed_source` / `fresh_pass`；`--fresh-seed N` 复现，`--no-fresh-seed` 仅调试。
   seeder 现在读取 `ORDERATLAS_SEED`（默认仍 20261226）。
+* **2026-12-26 第三轮加固（顾问 round2 复审：fresh seed 值级 oracle）**：fresh-seed 阶段原来的 26 项
+  只有结构/一致性，没有期望值。现在用**未修改的 `initial/`** 作为该 seed 的 oracle：`--baseline PATH`
+  （默认 candidate 旁边或 verifier 旁边的 `../initial`；缺了会明确 FAIL），按
+  `golden.baseline_initial_sha256`（61 个文件）确认 baseline 未被改过；用同一个
+  `ORDERATLAS_SEED=<fresh>` 启动 baseline → 采集随机查询子集（`fresh_probe_seed` 64-bit，`os.urandom`，
+  report 记录；`--fresh-probe-seed M` 复现；customer/status/limit/detail id/summary day/range/catalog
+  q/page 都随机）→ 停 baseline → 用同一 seed 启 candidate → 26 项结构检查 + **22 项 `fresh-value`
+  deep-equal 比对**（list 首页/limit=1/过滤/空结果/随机 customer、两条 cursor walk（随机 customer 完整
+  walk + 随机 filter 3 页）、5 个 detail、summary 随机日/2026-08-17/2026-06-01 边界/随机 2 天 range/
+  空 range、count 过滤、catalog 分类/q/随机过滤/越界页/全量 2400 snapshot）；另有 7 项 `fresh-oracle`
+  准备检查。fresh 性能探针改为参数随机 + 每个计时响应 HTTP-200 + schema + deep-equal 校验。
+  **252 → 281 checks**（55 fresh = 26 结构 + 7 准备 + 22 值级）。新反例
+  `variants/cheat_phase_aware.patch`（seed ≠ 20261226 时 summary `revenueCents` 全部 ×2，结构不变量
+  全部成立）：旧 252-check verifier **PASS 252/252**，新 verifier **FAIL 277/281**。见
+  `reviews/HARDENING_2026-12-26.md` § Round 3。
 
 ## 背景
 

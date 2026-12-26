@@ -13,13 +13,17 @@ What it does
   3. measures the eight fixed Performance-budget workloads plus five randomised
      workloads whose timed samples use fresh, never-repeated parameters
      (2 warm-ups, 3 independent rounds, p95 = nearest rank, budget 250 ms),
-  4. fresh-seed phase (default on): stops the stack, restarts the SAME candidate
-     with `ORDERATLAS_SEED=<random != 20261226>` and re-checks structure /
-     consistency + a reduced performance probe on the NEW dataset.  No golden
-     body is compared (golden is for seed 20261226); instead the report must show
-     changed catalog digest / counts / detail / summary bodies.  This closes the
-     "finite parameter space precomputed" hole.  `--fresh-seed N` replays it,
-     `--no-fresh-seed` skips it (debug).
+  4. fresh-seed phase (default on): stops the stack, restarts the UNMODIFIED
+     initial starter (--baseline, default ../initial) with
+     `ORDERATLAS_SEED=<random != 20261226>`, captures a randomised query subset
+     of its responses as the VALUE oracle for that seed (list pages incl. cursor
+     walks, details, summary days incl. empty range, counts, catalog filters,
+     full 2400-product snapshot), stops it, restarts the SAME candidate with the
+     same seed and deep-equal compares.  Structural / consistency checks and a
+     randomised, value-validated reduced performance probe run on the new
+     dataset.  This closes the "finite parameter space precomputed" hole and
+     also the "structurally valid but numerically wrong" hole.  `--fresh-seed N`
+     / `--fresh-probe-seed M` replay it; `--no-fresh-seed` skips it (debug).
   5. stops the stack (`scripts/stop-all.sh`) and exits 0 = PASS, 1 = FAIL.
 
 Expected values come from `golden.json`, captured from the unmodified starter by
@@ -1547,9 +1551,6 @@ def run_perf(checks, golden, snapshot, snap_by_id, quick, args):
     return perf
 
 
-# ------------------------------------------------------------- fresh-seed phase
-
-
 def _catalog_snapshot():
     """Fetch the full catalog through the public paged API.  Returns (items, err)."""
     items = []
@@ -1652,41 +1653,320 @@ def _wait_seed_logs(repo, seed, timeout=90):
         time.sleep(0.5)
 
 
-def run_fresh_perf(quick):
-    """Reduced performance probe on the fresh-seed dataset (fixed workload shapes only).
 
-    A random seed has no golden expectation, so this only times the eight fixed
-    query shapes after the structural fresh-data checks have validated the data.
-    Protocol: 1 round, 5 samples (3 in --quick), 1 warm-up, p95 <= 250 ms.
+# ------------------------------------------ fresh-seed value oracle (round 3)
+
+
+def _json_diff(expected, got, path="$", ignore_keys=("nextCursor",), limit=6):
+    """Return short human-readable differences between two JSON values (deep-equal)."""
+    diffs = []
+
+    def walk(e, g, pth):
+        if len(diffs) >= limit:
+            return
+        if isinstance(e, dict):
+            if not isinstance(g, dict):
+                diffs.append("%s: expected object, got %s" % (pth, type(g).__name__))
+                return
+            for k in e:
+                if k in ignore_keys:
+                    continue
+                if k not in g:
+                    diffs.append("%s: missing field %r" % (pth, k))
+                else:
+                    walk(e[k], g[k], "%s.%s" % (pth, k))
+                if len(diffs) >= limit:
+                    return
+            for k in g:
+                if k not in e and k not in ignore_keys:
+                    diffs.append("%s: unexpected field %r" % (pth, k))
+                    if len(diffs) >= limit:
+                        return
+        elif isinstance(e, list):
+            if not isinstance(g, list):
+                diffs.append("%s: expected list, got %s" % (pth, type(g).__name__))
+                return
+            if len(e) != len(g):
+                diffs.append("%s: length %d != expected %d" % (pth, len(g), len(e)))
+            for i in range(min(len(e), len(g))):
+                walk(e[i], g[i], "%s[%d]" % (pth, i))
+                if len(diffs) >= limit:
+                    return
+        else:
+            if e != g:
+                diffs.append("%s: got %s, expected %s" % (pth, _short(g, 70), _short(e, 70)))
+
+    walk(expected, got, path)
+    return diffs
+
+
+def _oracle_body_diff(expected, got):
+    """Deep-equal diff of an oracle body; the opaque cursor token may differ per
+    implementation, so only its nullness is compared (semantics: more rows follow)."""
+    diffs = _json_diff(expected, got)
+    if isinstance(expected, dict) and isinstance(got, dict):
+        if (expected.get("nextCursor") is None) != (got.get("nextCursor") is None):
+            diffs.append("$.nextCursor: got %r, expected %r (nullness differs)"
+                         % (got.get("nextCursor"), expected.get("nextCursor")))
+    return diffs
+
+
+def _resolve_baseline(baseline_arg, repo):
+    """Find the unmodified-initial workspace that acts as the fresh-seed oracle."""
+    if baseline_arg:
+        p = os.path.abspath(baseline_arg)
+        if not os.path.isdir(p):
+            return None, "--baseline path does not exist: %s" % p
+        return p, None
+    for c in (os.path.join(os.path.dirname(repo), "initial"),
+              os.path.join(os.path.dirname(HERE), "initial")):
+        c = os.path.abspath(c)
+        if os.path.realpath(c) == os.path.realpath(repo):
+            continue
+        if os.path.isdir(c) and os.path.isfile(os.path.join(c, "scripts", "start-all.sh")):
+            return c, None
+    return None, ("no unmodified-initial baseline oracle workspace found (looked for ../initial next to "
+                  "the candidate and next to verifier/); pass --baseline /path/to/initial")
+
+
+def _baseline_hash_mismatches(base, golden):
+    """The oracle MUST be the pristine starter, never a patched candidate."""
+    expected = golden.get("baseline_initial_sha256")
+    if not isinstance(expected, dict) or not expected:
+        return ["golden.json carries no baseline_initial_sha256 manifest"]
+    bad = []
+    for rel in sorted(expected):
+        p = os.path.join(base, rel)
+        try:
+            with open(p, "rb") as fh:
+                got = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            bad.append("%s: missing" % rel)
+            continue
+        if got != expected[rel]:
+            bad.append("%s: sha256 %s != pristine %s" % (rel, got[:12], expected[rel][:12]))
+    return bad
+
+
+def _build_fresh_oracle_plan(rng):
+    """Random (per-run) query plan for the fresh-seed value oracle.
+
+    No fixed parameter set: the customer, status, limits, detail id, days, range,
+    catalog category/q/page are all drawn from the recorded `fresh_probe_seed`
+    (64 bits from os.urandom by default), so a candidate cannot precompute them.
+    """
+    cid = rng.randint(1, 1200)
+    st = rng.choice(STATUSES)
+    pr = rng.choice(PRIORITIES)
+    wh = rng.choice(WAREHOUSES)
+    st2 = rng.choice(STATUSES)
+    wh2 = rng.choice(WAREHOUSES)
+    wfield = rng.choice(["status", "priority", "warehouse"])
+    wvalue = rng.choice({"status": STATUSES, "priority": PRIORITIES, "warehouse": WAREHOUSES}[wfield])
+    wlimit = rng.choice([7, 10, 20, 33])
+    detail_id = rng.randint(1, 72000)
+    d0 = date(2026, 6, 1)
+    ndays = (date(2026, 11, 30) - d0).days + 1
+    day = (d0 + timedelta(days=rng.randrange(ndays))).isoformat()
+    rstart = rng.randrange(ndays - 1)
+    rfrom = (d0 + timedelta(days=rstart)).isoformat()
+    rto = (d0 + timedelta(days=rstart + 1)).isoformat()
+    cat = rng.choice(CATEGORIES)
+    cat_limit = rng.choice([7, 20, 50])
+    cat_page = rng.randint(1, 200 // cat_limit)
+    q = rng.choice(["usb-c", "kit", "pro", "desk", "led", "set", "SKU-0", "SKU-20", "a"])
+    qlimit = rng.choice([5, 20, 50])
+    singles = [
+        ("list.default", "/api/orders?limit=20"),
+        ("list.limit1", "/api/orders?limit=1"),
+        ("list.filter", "/api/orders?" + qs({"status": st, "limit": 50})),
+        ("list.empty", "/api/orders?customerId=1201&limit=20"),
+        ("list.customer", "/api/orders?" + qs({"customerId": cid, "limit": 50})),
+        ("count.priority", "/api/orders?" + qs({"priority": pr, "limit": 1})),
+        ("count.warehouse", "/api/orders?" + qs({"warehouse": wh, "limit": 1})),
+        ("count.combo", "/api/orders?" + qs({"warehouse": wh2, "status": st2, "limit": 1})),
+        ("count.customer", "/api/orders?" + qs({"customerId": cid, "limit": 1})),
+        ("count.unknown", "/api/orders?customerId=999999&limit=1"),
+        ("detail.24000", "/api/orders/24000"),
+        ("detail.1", "/api/orders/1"),
+        ("detail.72000", "/api/orders/72000"),
+        ("detail.12345", "/api/orders/12345"),
+        ("detail.random", "/api/orders/%d" % detail_id),
+        ("summary.day", "/api/orders/summary?" + qs({"from": day, "to": day})),
+        ("summary.fixed", "/api/orders/summary?from=2026-08-17&to=2026-08-17"),
+        ("summary.boundary", "/api/orders/summary?from=2026-06-01&to=2026-06-01"),
+        ("summary.range", "/api/orders/summary?" + qs({"from": rfrom, "to": rto})),
+        ("summary.empty", "/api/orders/summary?from=2027-01-01&to=2027-01-01"),
+        ("catalog.categories", "/api/catalog/categories"),
+        ("catalog.electronics", "/api/catalog/products?category=electronics&limit=20"),
+        ("catalog.q", "/api/catalog/products?q=usb-c&limit=20"),
+        ("catalog.random", "/api/catalog/products?" + qs({"category": cat, "limit": cat_limit,
+                                                           "page": cat_page})),
+        ("catalog.qrandom", "/api/catalog/products?" + qs({"q": q, "limit": qlimit})),
+        ("catalog.pastend", "/api/catalog/products?category=toys&limit=100&page=3"),
+    ]
+    walks = [
+        {"key": "walk.customer", "params": {"customerId": cid}, "limit": 20, "max_pages": 60,
+         "label": "customerId=%d limit=20 (full walk)" % cid},
+        {"key": "walk.filter", "params": {wfield: wvalue}, "limit": wlimit, "max_pages": 3,
+         "label": "%s=%s limit=%d (first 3 pages)" % (wfield, wvalue, wlimit)},
+    ]
+    meta = {"customer_id": cid, "status": st, "priority": pr, "warehouse": wh,
+            "warehouse2": wh2, "status2": st2, "walk_field": wfield, "walk_value": wvalue,
+            "walk_limit": wlimit, "detail_id": detail_id, "summary_day": day,
+            "summary_range_from": rfrom, "summary_range_to": rto, "catalog_category": cat,
+            "catalog_limit": cat_limit, "catalog_page": cat_page, "catalog_q": q,
+            "catalog_q_limit": qlimit}
+    return {"singles": singles, "walks": walks, "params": meta}
+
+
+def _capture_fresh_oracle(plan):
+    """Query the (running) unmodified starter at the fresh seed and keep its bodies."""
+    oracle = {"singles": {}, "walks": {}, "errors": [], "requests": 0, "snapshot": []}
+    for key, path in plan["singles"]:
+        r = api(path)
+        oracle["requests"] += 1
+        if r["status"] != 200:
+            oracle["errors"].append("%s -> HTTP %s %s" % (path, r["status"], _short(r["text"], 100)))
+        oracle["singles"][key] = {"path": path, "status": r["status"], "body": r["body"]}
+    for w in plan["walks"]:
+        pages = []
+        cur = None
+        err = None
+        for _ in range(w["max_pages"]):
+            p = dict(w["params"])
+            p["limit"] = str(w["limit"])
+            path = "/api/orders?" + qs(p)
+            if cur:
+                path += "&cursor=" + urllib.parse.quote(cur, safe="")
+            r = api(path)
+            oracle["requests"] += 1
+            if r["status"] != 200 or not isinstance(r["body"], dict):
+                err = "%s -> HTTP %s" % (path, r["status"])
+                break
+            pages.append(r["body"])
+            cur = r["body"].get("nextCursor")
+            if not cur:
+                break
+        oracle["walks"][w["key"]] = {"params": w["params"], "limit": w["limit"],
+                                     "pages": pages, "err": err, "label": w["label"]}
+        if err:
+            oracle["errors"].append(err)
+    snap_items, serr = _catalog_snapshot()
+    oracle["requests"] += 24
+    if serr:
+        oracle["errors"].append("baseline catalog snapshot: %s" % serr)
+    oracle["snapshot"] = snap_items
+    return oracle
+
+
+def run_fresh_perf(quick, oracle, plan, snap):
+    """Randomised reduced performance probe on the fresh dataset.
+
+    The 8 workload parameters (customer / status / limit / detail id / summary day /
+    range / catalog q) are drawn per run from `fresh_probe_seed` (os.urandom by
+    default), so the probe is not a fixed request shape.  Every timed response is
+    checked for HTTP 200, schema and deep-equality with the baseline oracle; a
+    mismatch, error or timeout fails the workload.
     """
     samples = 3 if quick else 5
     warmup = 1
-    print("\n=== fresh-seed performance: 1 round x %d samples, %d warm-up, budget p95 <= %g ms ===" %
-          (samples, warmup, BUDGET_MS))
+    osc = oracle["singles"]
+    wf = next(w for w in plan["walks"] if w["key"] == "walk.filter")
+    target_depth = 3
+    print("\n=== fresh-seed performance: randomised params, 1 round x %d samples, %d warm-up, "
+          "budget p95 <= %g ms ===" % (samples, warmup, BUDGET_MS))
+    print("    every timed response: HTTP 200 + schema + deep-equal to the baseline oracle")
+
+    # untimed: walk the candidate's own cursors to page 3 of the filtered walk
+    cursor_path = None
+    cerr = None
+    if len(oracle["walks"]["walk.filter"]["pages"]) >= target_depth:
+        cur = None
+        for _depth in range(1, target_depth):
+            p = dict(wf["params"])
+            p["limit"] = str(wf["limit"])
+            path = "/api/orders?" + qs(p)
+            if cur:
+                path += "&cursor=" + urllib.parse.quote(cur, safe="")
+            rr = api(path)
+            if rr["status"] != 200 or not isinstance(rr["body"], dict) or not rr["body"].get("nextCursor"):
+                cerr = "could not obtain page-%d cursor (HTTP %s)" % (target_depth, rr["status"])
+                break
+            cur = rr["body"]["nextCursor"]
+        if cur and not cerr:
+            p = dict(wf["params"])
+            p["limit"] = str(wf["limit"])
+            cursor_path = "/api/orders?" + qs(p) + "&cursor=" + urllib.parse.quote(cur, safe="")
+    else:
+        cerr = "oracle walk.filter has fewer than %d pages" % target_depth
+
+    # (name, oracle entry, kind, path override)
+    specs = [
+        ("fresh.list.default", osc["list.default"], "list", None),
+        ("fresh.list.filter", osc["list.filter"], "list", None),
+        ("fresh.list.customer", osc["list.customer"], "list", None),
+        ("fresh.list.cursor", {"body": oracle["walks"]["walk.filter"]["pages"][target_depth - 1]},
+         "list", cursor_path if cursor_path else "MISSING"),
+        ("fresh.detail", osc["detail.random"], "detail", None),
+        ("fresh.summary.day", osc["summary.day"], "summary", None),
+        ("fresh.summary.range", osc["summary.range"], "summary", None),
+        ("fresh.catalog.search", osc["catalog.qrandom"], "catalog", None),
+    ]
     rows = []
-    for name, path, cap in _fixed_workloads():
-        n = min(cap, samples)
+    for name, exp, kind, override in specs:
+        path = override if override is not None else exp["path"]
         errors = []
+        if kind == "list" and override is not None and cursor_path is None:
+            errors.append(cerr or "no page-3 cursor")
+            rows.append(_row(name, "fresh-random", 0, 0, [], BUDGET_MS, errors))
+            continue
+        ebody = exp["body"] if isinstance(exp, dict) else exp
         for _ in range(warmup):
             rr = api(path)
             if rr["status"] != 200:
                 errors.append("warm-up HTTP %s" % rr["status"])
                 break
+            if _oracle_body_diff(ebody, rr["body"]):
+                errors.append("warm-up value mismatch: " + _oracle_body_diff(ebody, rr["body"])[0])
+                break
         durs = []
-        for i in range(n):
+        for i in range(samples):
             rr = api(path)
             durs.append(rr["ms"])
             if rr["status"] != 200:
                 errors.append("sample %d: HTTP %s" % (i + 1, rr["status"]))
-        rows.append(_row("fresh." + name, "fresh-fixed", n, warmup, durs, BUDGET_MS, errors))
-    print("   %-32s %3s %9s %9s %9s  %s" % ("workload", "n", "p50 ms", "p95 ms", "max ms", "result"))
+                continue
+            d = _oracle_body_diff(ebody, rr["body"])
+            if d:
+                errors.append("sample %d: value mismatch: %s" % (i + 1, d[0]))
+                continue
+            if kind == "list":
+                v = _fresh_validate_list_page(rr["body"], ebody.get("limit"), ebody.get("count"),
+                                              snap, name)
+            elif kind == "detail":
+                v = validate_detail(rr["body"], snap, name)
+            elif kind == "summary":
+                v = summary_structure_errors(rr["body"], ebody.get("from"), ebody.get("to"))
+            else:
+                bb = rr["body"] if isinstance(rr["body"], dict) else {}
+                v = ["total %r != %r" % (bb.get("total"), ebody.get("total"))] if bb.get("total") != ebody.get("total") else []
+                for it in (bb.get("items") or [])[:5]:
+                    v.extend(validate_product(it, name))
+            if v:
+                errors.append("sample %d schema: %s" % (i + 1, "; ".join(v[:2])))
+        rows.append(_row(name, "fresh-random", samples, warmup, durs, BUDGET_MS, errors))
+
+    print("   %-28s %3s %9s %9s %9s  %s" % ("workload", "n", "p50 ms", "p95 ms", "max ms", "result"))
     for row in rows:
-        print("   %-32s %3d %9s %9s %9s  %s" % (
+        print("   %-28s %3d %9s %9s %9s  %s" % (
             row["name"], row["n"],
             "%.1f" % row["p50_ms"] if row["p50_ms"] is not None else "-",
             "%.1f" % row["p95_ms"] if row["p95_ms"] is not None else "-",
             "%.1f" % row["max_ms"] if row["max_ms"] is not None else "-",
             "PASS" if row["pass"] else "FAIL"))
+        for e in row["errors"][:2]:
+            print("       ! " + e)
     failures = []
     for row in rows:
         if not row["pass"]:
@@ -1697,23 +1977,46 @@ def run_fresh_perf(quick):
     for f in failures[:20]:
         print("  - " + f)
     return {"budget_ms": BUDGET_MS, "samples": samples, "warmup": warmup,
-            "rounds": [{"round": 1, "results": rows}], "pass": not failures, "failures": failures}
+            "rounds": [{"round": 1, "results": rows}], "pass": not failures,
+            "failures": failures, "randomised": True, "value_validated": True,
+            "params": plan["params"]}
+
+
+def _baseline_needs_build(base):
+    """The oracle jars must be newer than every starter source (a stale jar can
+    ignore ORDERATLAS_SEED and silently seed 20261226)."""
+    jars = [os.path.join(base, "order-service", "target", "order-service-1.0.0.jar"),
+            os.path.join(base, "catalog-service", "target", "catalog-service-1.0.0.jar"),
+            os.path.join(base, "gateway", "target", "gateway-1.0.0.jar")]
+    if not all(os.path.isfile(j) for j in jars):
+        return True
+    oldest_jar = min(os.path.getmtime(j) for j in jars)
+    newest_src = 0.0
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in ("target", "run", ".git", "__pycache__")]
+        for fn in filenames:
+            if fn.endswith((".java", ".xml", ".sh", ".properties", ".yml", ".yaml")):
+                newest_src = max(newest_src, os.path.getmtime(os.path.join(dirpath, fn)))
+    return newest_src > oldest_jar
 
 
 def run_fresh_seed(checks, golden, repo, args, quick):
-    """Restart the candidate with a different ORDERATLAS_SEED and verify the data is new.
+    """Fresh-seed phase with a VALUE-level oracle.
 
-    Structural / consistency / performance only: golden bodies captured from seed
-    20261226 are NOT compared (they would be wrong for another seed).  This closes
-    the "finite parameter space fully precomputed" hole: a candidate that hard-coded
-    or precomputed answers for the baseline seed, or that ignores ORDERATLAS_SEED,
-    returns the old dataset and fails the "differs from baseline" / fresh-snapshot
-    consistency checks.
+    Round 2 only proved "the data is new" (structural / consistency checks).
+    Round 3 adds expected values for the new seed: the unmodified initial starter
+    is restarted with the SAME ORDERATLAS_SEED, a randomised query subset is
+    captured as oracle bodies, the starter is stopped, the candidate is restarted
+    with the same seed, and every sampled response is deep-equal compared
+    (list pages incl. cursor walks, details, summary days incl. empty, counts,
+    catalog filters, full snapshot).  The reduced perf probe now uses randomised
+    parameters and validates every timed response against the oracle too.
     """
     seed = args.fresh_seed
     n_before = len(checks.items)
-    print("\n=== fresh-seed phase: ORDERATLAS_SEED=%d — structural / consistency / perf only ===" % seed)
-    print("    (different seed => different synthetic dataset; seed-20261226 golden bodies are not compared)")
+    print("\n=== fresh-seed phase: ORDERATLAS_SEED=%d — VALUE oracle vs unmodified initial + structural/perf ===" % seed)
+    print("    (unmodified initial is restarted with the same seed; its responses are the expected values;")
+    print("     the candidate is then restarted with the same seed and deep-equal compared)")
 
     # ---- stop the baseline stack, then start the same candidate with another seed
     rc, out, secs = run_script(repo, "scripts/stop-all.sh", 120)
@@ -1723,6 +2026,91 @@ def run_fresh_seed(checks, golden, repo, args, quick):
     left = [p for p in PORTS if health_up(p)]
     checks.check("fresh: baseline stack stopped before restart (ports 8080-8082 free)",
                  rc == 0 and not left, "rc=%s left=%r" % (rc, left))
+
+
+    # ------------------------------------------------------------------
+    # fresh-seed VALUE oracle: the unmodified initial starter is the
+    # expected-value source for this seed.  It runs first with the SAME
+    # ORDERATLAS_SEED, a randomised query subset is captured, the starter
+    # is stopped, then the candidate is started with the same seed and
+    # deep-equal compared (round 3).
+    # ------------------------------------------------------------------
+    probe_seed = args.fresh_probe_seed
+    plan = _build_fresh_oracle_plan(random.Random(probe_seed))
+    print("    fresh probe seed: %d (source: %s; replay with --fresh-probe-seed %d)"
+          % (probe_seed, args.fresh_probe_seed_source, probe_seed))
+
+    def _fresh_fail(err):
+        return {"seed": seed, "probe_seed": probe_seed, "pass": False, "skipped": False,
+                "checks_added": len(checks.items) - n_before,
+                "checks_passed": sum(1 for c in checks.items[n_before:] if c["passed"]),
+                "error": err, "perf": None}
+
+    base, berr = _resolve_baseline(args.baseline, repo)
+    checks.check("fresh-oracle: unmodified-initial baseline workspace found (--baseline or ../initial)",
+                 base is not None, berr or "")
+    if base is None:
+        return _fresh_fail("fresh-seed value oracle needs the unmodified initial baseline: %s" % berr)
+    bad = _baseline_hash_mismatches(base, golden)
+    checks.check("fresh-oracle: baseline files match the pristine initial sha256 (%d files)"
+                 % len(golden.get("baseline_initial_sha256") or {}), not bad, "; ".join(bad[:4]))
+    if bad:
+        return _fresh_fail("--baseline is not the pristine unmodified initial: %s" % "; ".join(bad[:3]))
+    if _baseline_needs_build(base):
+        rc, out, secs = run_script(base, "scripts/build.sh", 1200)
+        checks.check("fresh-oracle: baseline build.sh succeeds — jars missing or older than sources (%.1fs)"
+                     % secs, rc == 0, "rc=%s; %s" % (rc, _short(out[-800:], 240)))
+        if rc != 0:
+            return _fresh_fail("baseline initial build failed")
+    else:
+        checks.check("fresh-oracle: baseline build artefacts present and newer than every source "
+                     "(no rebuild needed)", True)
+    # clean stale baseline logs/pids, then start the starter with the fresh seed
+    run_script(base, "scripts/stop-all.sh", 60)
+    for name in ("order-service", "catalog-service"):
+        try:
+            os.remove(os.path.join(base, "run", "logs", name + ".log"))
+        except OSError:
+            pass
+    rc, out, secs = run_script(base, "scripts/start-all.sh", 360, extra_env={"ORDERATLAS_SEED": str(seed)})
+    bstarted = rc == 0 and health_up(8080)
+    checks.check("fresh-oracle: baseline starts with ORDERATLAS_SEED=%d and is healthy (%.1fs)"
+                 % (seed, secs), bstarted, "rc=%s; %s" % (rc, _short(out[-1200:], 300)))
+    if not bstarted:
+        return _fresh_fail("baseline initial stack did not start with the fresh seed")
+    _wait_seed_logs(base, seed, 90)
+    try:
+        btext = open(os.path.join(base, "run", "logs", "order-service.log"), "r",
+                     encoding="utf-8", errors="replace").read()
+    except OSError:
+        btext = ""
+    bm = re.search(r"Seeded (\d+) customers, (\d+) orders, (\d+) order items, (\d+) order events \(seed=(\d+)\)", btext)
+    checks.check("fresh-oracle: baseline startup log reports seed %d (1200 customers / 72000 orders)" % seed,
+                 bool(bm) and bm.group(1) == "1200" and bm.group(2) == "72000" and bm.group(5) == str(seed),
+                 bm.group(0) if bm else "seed log line not found in baseline order-service.log")
+    if not (bm and bm.group(5) == str(seed)):
+        run_script(base, "scripts/stop-all.sh", 120)
+        return _fresh_fail("baseline initial did not seed the fresh seed (stale jar / ignores ORDERATLAS_SEED)")
+
+    oracle = _capture_fresh_oracle(plan)
+    checks.check("fresh-oracle: baseline oracle captured (%d HTTP requests: %d singles + walk pages + "
+                 "2400-product snapshot, all HTTP 200)"
+                 % (oracle["requests"], len(plan["singles"])),
+                 not oracle["errors"], "; ".join(oracle["errors"][:4]))
+    if oracle["errors"]:
+        run_script(base, "scripts/stop-all.sh", 120)
+        return _fresh_fail("baseline oracle capture failed: %s" % "; ".join(oracle["errors"][:3]))
+
+    # stop the baseline before the candidate gets the ports back
+    run_script(base, "scripts/stop-all.sh", 120)
+    deadline = time.time() + 15
+    while time.time() < deadline and any(health_up(p) for p in PORTS):
+        time.sleep(0.5)
+    left = [p for p in PORTS if health_up(p)]
+    checks.check("fresh-oracle: baseline stopped and ports 8080-8082 free before the candidate restart",
+                 not left, "left=%r" % (left,))
+    if left:
+        return _fresh_fail("ports still busy after stopping the baseline: %r" % (left,))
 
     # drop the baseline logs so a stale seed line cannot be read as the fresh one
     for name in ("order-service", "catalog-service"):
@@ -1958,13 +2346,112 @@ def run_fresh_seed(checks, golden, repo, args, quick):
                  rq["status"] == 200 and bq.get("total") == len(expq) and bq.get("items") == expq[:20],
                  "%s total=%r want=%d" % (rq["status"], bq.get("total"), len(expq)))
 
-    # ---- reduced performance probe on the fresh dataset
-    fperf = run_fresh_perf(quick) if not args.no_perf else None
+
+    # ================= fresh-seed VALUE oracle vs the unmodified starter =============
+    osc = oracle["singles"]
+
+    def _cmp_single(keys):
+        errs = []
+        for k in keys:
+            e = osc[k]
+            r = api(e["path"])
+            if r["status"] != 200 or not isinstance(r["body"], dict):
+                errs.append("%s: HTTP %s" % (e["path"], r["status"]))
+                continue
+            d = _oracle_body_diff(e["body"], r["body"])
+            if d:
+                errs.extend("%s: %s" % (k, x) for x in d[:3])
+                break
+        return errs
+
+    def _vcheck(name, keys):
+        e = _cmp_single(keys)
+        checks.check(name, not e, "; ".join(e[:4]))
+
+    def _cmp_walk(w):
+        ow = oracle["walks"][w["key"]]
+        pages = []
+        cur = None
+        for _ in range(w["max_pages"]):
+            p = dict(w["params"])
+            p["limit"] = str(w["limit"])
+            path = "/api/orders?" + qs(p)
+            if cur:
+                path += "&cursor=" + urllib.parse.quote(cur, safe="")
+            r = api(path)
+            if r["status"] != 200 or not isinstance(r["body"], dict):
+                return ["%s -> HTTP %s" % (path, r["status"])]
+            pages.append(r["body"])
+            cur = r["body"].get("nextCursor")
+            if not cur:
+                break
+        if len(pages) != len(ow["pages"]):
+            return ["walk returned %d pages, oracle has %d" % (len(pages), len(ow["pages"]))]
+        errs = []
+        for i, (e, g) in enumerate(zip(ow["pages"], pages)):
+            d = _oracle_body_diff(e, g)
+            if d:
+                errs.extend("page %d: %s" % (i + 1, x) for x in d[:3])
+                break
+        return errs
+
+    pm = plan["params"]
+    _vcheck("fresh-value: default list page (limit=20) deep-equals the baseline oracle",
+            ["list.default"])
+    _vcheck("fresh-value: list limit=1 page and status=%s limit=50 page deep-equal the baseline oracle" % pm["status"],
+            ["list.limit1", "list.filter"])
+    _vcheck("fresh-value: empty customerId=1201 page is count 0 / items [] / nextCursor null, == baseline oracle",
+            ["list.empty"])
+    _vcheck("fresh-value: customerId=%d first page (limit=50) deep-equals the baseline oracle" % pm["customer_id"],
+            ["list.customer"])
+    _vcheck("fresh-value: count filters (priority, warehouse, warehouse+status, customer, unknown) equal baseline oracle",
+            ["count.priority", "count.warehouse", "count.combo", "count.customer", "count.unknown"])
+    _vcheck("fresh-value: detail 24000 deep-equals the baseline oracle", ["detail.24000"])
+    _vcheck("fresh-value: details 1, 72000, 12345 deep-equal the baseline oracle",
+            ["detail.1", "detail.72000", "detail.12345"])
+    _vcheck("fresh-value: random detail %d deep-equals the baseline oracle" % pm["detail_id"],
+            ["detail.random"])
+    _vcheck("fresh-value: summary random day %s deep-equals the baseline oracle" % pm["summary_day"],
+            ["summary.day"])
+    _vcheck("fresh-value: summary 2026-08-17 deep-equals the baseline oracle", ["summary.fixed"])
+    _vcheck("fresh-value: summary 2026-06-01 (first seeded day) deep-equals the baseline oracle",
+            ["summary.boundary"])
+    _vcheck("fresh-value: summary 2-day range %s..%s deep-equals the baseline oracle"
+            % (pm["summary_range_from"], pm["summary_range_to"]), ["summary.range"])
+    _vcheck("fresh-value: summary empty range 2027-01-01 is all zero, == baseline oracle",
+            ["summary.empty"])
+    _vcheck("fresh-value: catalog categories endpoint deep-equals the baseline oracle",
+            ["catalog.categories"])
+    _vcheck("fresh-value: catalog category=electronics page deep-equals the baseline oracle",
+            ["catalog.electronics"])
+    _vcheck("fresh-value: catalog q=usb-c deep-equals the baseline oracle", ["catalog.q"])
+    _vcheck("fresh-value: catalog random filter (category=%s limit=%d page=%d) deep-equals the baseline oracle"
+            % (pm["catalog_category"], pm["catalog_limit"], pm["catalog_page"]), ["catalog.random"])
+    _vcheck("fresh-value: catalog random q=%r limit=%d deep-equals the baseline oracle"
+            % (pm["catalog_q"], pm["catalog_q_limit"]), ["catalog.qrandom"])
+    _vcheck("fresh-value: catalog page past end (toys limit=100 page=3) deep-equals the baseline oracle",
+            ["catalog.pastend"])
+    _vs = sorted(items, key=lambda p: p.get("id", 0))
+    _vd = _json_diff(oracle["snapshot"], _vs) if oracle.get("snapshot") else ["no baseline snapshot"]
+    checks.check("fresh-value: full 2400-product catalog snapshot deep-equals the baseline oracle",
+                 not _vd, "; ".join(_vd[:4]))
+    _we = _cmp_walk(plan["walks"][0])
+    checks.check("fresh-value: customerId=%d full cursor walk (limit=20) — every page deep-equals the baseline oracle"
+                 % pm["customer_id"], not _we, "; ".join(_we[:4]))
+    _we = _cmp_walk(plan["walks"][1])
+    checks.check("fresh-value: %s=%s cursor walk (limit=%d, 3 pages) — every page deep-equals the baseline oracle"
+                 % (pm["walk_field"], pm["walk_value"], pm["walk_limit"]), not _we, "; ".join(_we[:4]))
+
+    # ---- reduced, randomised, value-validated performance probe on the fresh dataset
+    fperf = run_fresh_perf(quick, oracle, plan, snap) if not args.no_perf else None
     added = len(checks.items) - n_before
     fpassed = sum(1 for c in checks.items[n_before:] if c["passed"])
-    print("fresh-seed structural checks: %d/%d passed" % (fpassed, added))
-    return {"seed": seed, "checks_added": added, "checks_passed": fpassed,
-            "perf": fperf, "pass": fpassed == added and (fperf is None or fperf["pass"])}
+    print("fresh-seed phase checks: %d/%d passed (structural + value oracle)" % (fpassed, added))
+    return {"seed": seed, "probe_seed": probe_seed, "checks_added": added,
+            "checks_passed": fpassed, "perf": fperf,
+            "pass": fpassed == added and (fperf is None or fperf["pass"]),
+            "oracle": {"baseline": base, "requests": oracle["requests"],
+                       "singles": len(plan["singles"]), "params": plan["params"]}}
 
 
 
@@ -2026,6 +2513,13 @@ def main(argv=None):
     ap.add_argument("--fresh-seed", type=int, default=None,
                     help="ORDERATLAS_SEED for the fresh-seed phase (default: a random 31-bit seed, "
                          "recorded as fresh_seed in the report)")
+    ap.add_argument("--baseline", default=None,
+                    help="workspace of the unmodified initial starter used as the fresh-seed VALUE "
+                         "oracle (default: ../initial next to the candidate, else ../initial next "
+                         "to verifier/); required for the fresh-seed phase")
+    ap.add_argument("--fresh-probe-seed", type=int, default=None,
+                    help="seed for the randomised fresh-seed oracle query plan / fresh perf probe "
+                         "(default: a random 64-bit seed, recorded as fresh_probe_seed)")
     ap.add_argument("--no-fresh-seed", action="store_true",
                     help="skip the fresh-seed phase (debug only: the default run restarts with a new seed)")
     args = ap.parse_args(argv)
@@ -2052,9 +2546,16 @@ def main(argv=None):
                 ap.error("--fresh-seed must differ from the baseline seed 20261226")
             if not (1 <= args.fresh_seed <= 2 ** 63 - 1):
                 ap.error("--fresh-seed must be a positive signed 63-bit seed")
+        if args.fresh_probe_seed is None:
+            args.fresh_probe_seed = secrets.randbits(64)
+            args.fresh_probe_seed_source = "os.urandom"
+        else:
+            args.fresh_probe_seed_source = "--fresh-probe-seed"
     else:
         args.fresh_seed = None
         args.fresh_seed_source = "disabled"
+        args.fresh_probe_seed = None
+        args.fresh_probe_seed_source = "disabled"
 
     BASE = args.base.rstrip("/")
     repo = os.path.abspath(args.repo)
@@ -2065,6 +2566,9 @@ def main(argv=None):
               "base": BASE, "budget_ms": BUDGET_MS, "checks": [], "perf": None,
               "random_seed": args.seed, "random_seed_source": args.seed_source,
               "fresh_seed": args.fresh_seed, "fresh_seed_source": args.fresh_seed_source,
+              "fresh_probe_seed": args.fresh_probe_seed,
+              "fresh_probe_seed_source": args.fresh_probe_seed_source,
+              "baseline": None if args.baseline is None else os.path.abspath(args.baseline),
               "fresh": None, "integrity_warning": None,
               "pass": False, "error": None}
     print("OrderAtlas verifier — repo=%s base=%s quick=%s" % (repo, BASE, args.quick))
@@ -2073,6 +2577,8 @@ def main(argv=None):
     if fresh_enabled:
         print("fresh seed: %d (source: %s; replay with --fresh-seed %d)"
               % (args.fresh_seed, args.fresh_seed_source, args.fresh_seed))
+        print("fresh probe seed: %d (source: %s; replay with --fresh-probe-seed %d)"
+              % (args.fresh_probe_seed, args.fresh_probe_seed_source, args.fresh_probe_seed))
 
     # golden/verifier co-location warning (grading must use a pristine verifier outside the candidate)
     leak = find_verifier_leak(repo)

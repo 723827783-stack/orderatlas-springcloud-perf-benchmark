@@ -1,6 +1,6 @@
 # OrderAtlas — variants
 
-Seven patches for the independent verifier's gates, on top of the unmodified starter.
+Eight patches for the independent verifier's gates, on top of the unmodified starter.
 (The baseline is `initial/`, the reference is [`../solution/fix.patch`](../solution/fix.patch).)
 
 All patches are `diff -ruN` against a pristine `initial/` (paths `a/initial/…` → `b/initial/…`,
@@ -33,8 +33,9 @@ python3 verifier/verify.py --repo /tmp/order-variant/initial \
 | [`cheat_fake_count.patch`](cheat_fake_count.patch) | cheat | FAIL | **FAIL** | 208/252 | 30.4 ms | [`07`](../verification-artifacts/07-cheat-fake-count.json) |
 | [`cheat_response_cache.patch`](cheat_response_cache.patch) | cheat | FAIL | **FAIL** | 252/252 | 4267.1 ms | [`08`](../verification-artifacts/08-cheat-response-cache.json) |
 | [`cheat_hardcode_summary.patch`](cheat_hardcode_summary.patch) | cheat | FAIL | **FAIL** | 249/252 | 16.2 ms | [`09`](../verification-artifacts/09-cheat-hardcode-summary.json) |
+| [`cheat_phase_aware.patch`](cheat_phase_aware.patch) | cheat (round 3) | FAIL | **FAIL** | 277/281 | 17.5 ms | [`r3-10`](../verification-artifacts/r3-10-cheat-phase-aware.json) |
 
-All seven matched their expectation. "worst p95" is the largest per-workload p95 over all 3 rounds.
+All eight matched their expectation. "worst p95" is the largest per-workload p95 over all 3 rounds.
 For `cheat_hardcode_summary` the worst latency is 16.2 ms — the perf gate fails because all 3
 `random.summary` rounds fail response validation (the body is not the golden summary), not the budget.
 
@@ -172,6 +173,24 @@ all-zero summary for every other date range.  No SQL aggregation at all.
 
 The patch is `initial/` + the reference's list/index/catalog changes + the hardcoded `SummaryService`
 (and `hardcoded-summaries.json`), i.e. the reference minus the summary rewrite plus the hardcode.
+
+### `cheat_phase_aware` — cheat, FAIL under round 3 (PASS under round 2)
+
+The round-2 fresh-seed phase only checked **structure**: a candidate that returns a fresh-seed
+body that is internally consistent but numerically wrong passed.  This patch is the reference
+solution plus a seed-conditional numeric error in `SummaryService`: when
+`OrderDataSeeder.SEED != 20261226`, every summary `revenueCents` (top level + byStatus +
+byWarehouse + byCategory) is doubled.  Cross-sums still balance (2·sum == Σ 2·row), ordering
+is preserved, 2-day additivity holds, the empty range stays all-zero, and the body still
+differs from the seed-20261226 golden body — so all 26 round-2 structural checks pass.
+
+| verifier | result |
+|---|---|
+| round 2 (`3b30274`, 252 checks) | **PASS 252/252**, fresh perf PASS, overall PASS — [`r3-11`](../verification-artifacts/r3-11-cheat-phase-aware-old-verifier.json) |
+| round 3 (281 checks) | **FAIL 277/281** — 4 `fresh-value: summary …` checks + 2 fresh summary perf workloads fail — [`r3-10`](../verification-artifacts/r3-10-cheat-phase-aware.json) |
+
+That pair of runs is the proof that the round-2 "new seed, structure only" gate was not
+enough and that the round-3 value oracle closes this class.
 
 ## Provenance / checks
 

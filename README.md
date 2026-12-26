@@ -90,15 +90,26 @@ contract (the verifier checks them).
   correct, slow) + `initial/docs/API.md` + `initial/README.md` + `TASK.md` +
   `PROMPT.md` + top-level `README.md` + provenance (`justification.md`, `LICENSE`)
   + initial measurements (`verification-artifacts/`).
-* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**252 checks** after the 2026-12-26
-  reviews: 226 golden/semantic checks + 26 fresh-seed structural checks; 183-day golden summary
-  oracle, exact cursor-page ids, visible-test sha gate, recorded `--seed`, fresh-seed phase),
-  `variants/`, `matrix.md` / `matrix-results.json`, `verification-log.txt`.
+* **Phase 2** — `solution/fix.patch`, independent `verifier/` (**281 checks** after the 2026-12-26
+  reviews: 226 golden/semantic checks + 55 fresh-seed checks = 26 structural + 7 oracle-prep +
+  22 value-level; 183-day golden summary oracle, exact cursor-page ids, visible-test sha gate,
+  recorded `--seed`, fresh-seed phase with a value oracle), `variants/`, `matrix.md` /
+  `matrix-results.json`, `verification-log.txt`.
 * **Phase 3 (this snapshot)** — all 9 cases re-run after hardening: reference **252/252** + all 3
   perf rounds PASS + fresh-seed PASS, plus 3 further correct variants (PASS), 1 incomplete and
   3 cheat variants (FAIL, including `cheat_hardcode_summary` that the pre-hardening verifier
   passed); see [`matrix.md`](matrix.md), [`reviews/review-2026-12-26.md`](reviews/review-2026-12-26.md)
   and [`reviews/HARDENING_2026-12-26.md`](reviews/HARDENING_2026-12-26.md).
+* **Round 3 hardening (顾问 round2 复审 — fresh-seed value oracle)** — the round-2 fresh-seed phase
+  was structural only (26 checks), so a candidate whose fresh-seed answers were structurally
+  valid but numerically wrong could pass.  The verifier now restarts the **unmodified `initial/`**
+  starter with the same fresh `ORDERATLAS_SEED`, captures a randomised oracle subset
+  (list pages + cursor walks, details, summary days incl. empty, counts, catalog filters, full
+  snapshot; `--fresh-probe-seed` recorded) and deep-equal compares the candidate (22 value
+  checks + 7 oracle-prep checks).  Fresh perf probe now uses randomised parameters and validates
+  every timed response against that oracle.  **252 → 281 checks.**  New negative control
+  `variants/cheat_phase_aware.patch` (seed-conditional summary error) **PASSed** the round-2
+  verifier 252/252 but **FAILs** round 3 at 277/281.  See `reviews/HARDENING_2026-12-26.md` § Round 3.
 * **Round 2 hardening (智谱复审)** — closes the "finite parameter space precomputed" hole:
   after the golden run the verifier restarts the candidate with a fresh random
   `ORDERATLAS_SEED` (≠ 20261226), waits for the seed log, then runs 26 structural / consistency

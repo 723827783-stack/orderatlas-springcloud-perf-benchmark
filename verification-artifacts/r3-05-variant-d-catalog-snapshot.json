@@ -1,0 +1,2051 @@
+{
+  "verifier": "OrderAtlas verify.py",
+  "repo": "/tmp/r3-cand-variant-d-catalog-snapshot/initial",
+  "quick": false,
+  "base": "http://127.0.0.1:8080",
+  "budget_ms": 250.0,
+  "checks": [
+    {
+      "name": "lifecycle: candidate workspace has its scripts and pom",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "visible tests: tests/contract_test.py exists",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "visible tests: tests/contract_test.py sha256 equals baseline (unmodified)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "lifecycle: ports 8080-8082 free before start",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "lifecycle: scripts/build.sh succeeds (1.3s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "lifecycle: scripts/start-all.sh succeeds and services are healthy (8.1s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: snapshot fetched via paged API (2400 products, unique ids)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: ids are 1..2400 ascending and unique",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: full snapshot matches baseline digest (data unchanged)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: product schema / dataset ranges on all 2400",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: 12 categories x 200 products",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: discontinued count between 100 and 400 (8% dataset invariant)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog categories: 200 and exactly baseline (12 sorted names x 200)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog categories: sorted by name, counts sum 2400",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list default: page=1 limit=20 total=2400 len=20, ids == snapshot[0:20]",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list default: items deep-equal snapshot slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list category=electronics: total 200, items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list page 2: continues (slice 20:40), same total",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list page past end: items [], total stays 200",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog list arbitrary page: slice 14:21",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q='usb-c': total=47 and items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q='USB-C': total=47 and items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q='a' &category=electronics: total=172 and items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q='sku-0601': total=1 and items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q='zzzz-no-such-thing': total=0 and items == expected slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q is case-insensitive (usb-c == USB-C)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog q= blank counts as absent (default first 5)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog category= blank counts as absent (default first 5)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=1: 1 item == snapshot[0:1]",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=100: 100 items == snapshot[0:100]",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=0 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=101 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=abc -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog limit=-1 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog page=0 -> 400 invalid page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog page=abc -> 400 invalid page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog page=-1 -> 400 invalid page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog unknown/case-sensitive category 'nope' -> 400 unknown category",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog unknown/case-sensitive category 'Electronics' -> 400 unknown category",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail 601: deep-equals snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail 1 and 2400 exist",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail 999999 -> 404 product not found",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail 2401 -> 404 product not found",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail abc -> 400 invalid product id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail 0 -> 400 invalid product id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog detail -1 -> 400 invalid product id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "health: gateway :8080 /actuator/health is 200 UP",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "health: order-service :8081 /actuator/health is 200 UP",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "health: catalog-service :8082 /actuator/health is 200 UP",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "http: 200 Content-Type is application/json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "http: 400 error Content-Type is application/json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "http: error body is {error: <message>}",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: startup log says 1200 customers / 72000 orders / 287899 items / 210663 events / seed 20261226",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: startup log says 2400 products across 12 categories / seed 20261226",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: total order count is 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: empty result set has items [], nextCursor null (customerId=999999)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: unknown customerId 1201 gives count 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: count by status matches baseline (8682 / 12977 / 18049 / 28648 / 3644)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: status counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: count by priority matches baseline (50407 / 15786 / 5807)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: priority counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: count by warehouse matches baseline (25186 / 12242 / 16572 / 18000)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: warehouse counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "seed: customerId=1200 exists (count > 0)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: 200 and top-level keys exactly {items,count,limit,nextCursor}",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: default limit=20, count=72000, 20 items",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: default first page ids match baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: default page ordered createdAt DESC, id DESC",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: default item schema / totals / catalog agreement",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: limit=1 -> exactly 1 item (baseline id), count unchanged 12977",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: limit=7 -> first 7 ids equal baseline prefix",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: limit=50 -> 50 items, count 12977",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: count is unchanged on a cursor page (12977)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=PENDING]: count == 8682",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=PENDING]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=PICKING]: count == 12977",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=PICKING]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=SHIPPED]: count == 18049",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=SHIPPED]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=DELIVERED]: count == 28648",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=DELIVERED]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=CANCELLED]: count == 3644",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=CANCELLED]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=NORMAL]: count == 50407",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=NORMAL]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=HIGH]: count == 15786",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=HIGH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=URGENT]: count == 5807",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [priority=URGENT]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST]: count == 25186",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-NORTH]: count == 12242",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-NORTH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH]: count == 16572",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-WEST]: count == 18000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-WEST]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42]: count == 72",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST&status=SHIPPED]: count == 6368",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST&status=SHIPPED]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: count == 533",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-EAST&status=SHIPPED&priority=URGENT]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-NORTH&priority=HIGH]: count == 2658",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-NORTH&priority=HIGH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH&priority=NORMAL]: count == 11631",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH&priority=NORMAL]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=DELIVERED&priority=HIGH]: count == 6258",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=DELIVERED&priority=HIGH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=CANCELLED&priority=URGENT]: count == 314",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [status=CANCELLED&priority=URGENT]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&status=DELIVERED]: count == 30",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&status=DELIVERED]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&priority=HIGH]: count == 12",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&priority=HIGH]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&warehouse=WH-EAST]: count == 27",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&warehouse=WH-EAST]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&status=PICKING]: count == 15",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [customerId=42&status=PICKING]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH&status=PENDING]: count == 1989",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders filter [warehouse=WH-SOUTH&status=PENDING]: items match filter, order, baseline first page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?status=picking -> 400 invalid status",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?status=NOPE -> 400 invalid status",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?status= -> 400 invalid status",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?priority=LOW -> 400 invalid priority",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?priority=urgent -> 400 invalid priority",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?warehouse=WH-X -> 400 invalid warehouse",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?warehouse=wh-east -> 400 invalid warehouse",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?customerId=abc -> 400 invalid customerId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?customerId=0 -> 400 invalid customerId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?customerId=-1 -> 400 invalid customerId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?customerId=1.5 -> 400 invalid customerId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?customerId= -> 400 invalid customerId",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit=0 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit=-1 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit=51 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit=abc -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit= -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?limit=2.5 -> 400 invalid limit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?cursor=not-a-cursor -> 400 invalid cursor",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?cursor= -> 400 invalid cursor",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?cursor=!!!! -> 400 invalid cursor",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: ?cursor=e30 -> 400 invalid cursor",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: param names case-sensitive (Status=PICKING ignored -> count 72000, limit 20)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "orders list: LIMIT=1 ignored -> default limit 20",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "catalog: param names case-sensitive (Category ignored -> total 2400)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: terminated cleanly (last nextCursor null)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: count stays 72 on every page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: no duplicate ids",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: collected exactly count (72) orders",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: globally ordered createdAt DESC, id DESC",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: page sizes match limit (got [50, 22])",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: first page ids match baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=50]: each page starts strictly after previous last item",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor: replaying the same cursor returns the identical page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: terminated cleanly (last nextCursor null)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: count stays 72 on every page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: no duplicate ids",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: collected exactly count (72) orders",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: globally ordered createdAt DESC, id DESC",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: page sizes match limit (got [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 2])",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [customerId=42 limit=7]: each page starts strictly after previous last item",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [random customerId=7]: complete (62 orders), no dups, ordered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [random customerId=214]: complete (62 orders), no dups, ordered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor: next page (limit=5) continues strictly after last item",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: terminated cleanly (last nextCursor null)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: count stays 533 on every page",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: no duplicate ids",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: collected exactly count (533) orders",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: globally ordered createdAt DESC, id DESC",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: page sizes match limit (got [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 1])",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: first page ids match baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor walk [warehouse=WH-EAST&status=SHIPPED&priority=URGENT limit=7 (status+priority+warehouse)]: each page starts strictly after previous last item",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 24000: 200",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 24000: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 24000: schema, item totals, events ordered, first event ORDER_CREATED",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 24000: events sorted asc by (createdAt,id), tier present",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 13005: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 13005: schema/invariants",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 13210: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 13210: schema/invariants",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 1363: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 1363: schema/invariants",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 14938: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 14938: schema/invariants",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 15848: deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 15848: schema/invariants",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "list entry == detail (items, totals, status, timestamps, customer, orderNo)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "detail line items: sku/name/category agree with catalog snapshot (6 orders)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 999999 -> 404 order not found",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 72001 -> 404 order not found",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail abc -> 400 invalid order id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 0 -> 400 invalid order id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail -1 -> 400 invalid order id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order detail 1.5 -> 400 invalid order id",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-01-01..2026-01-01]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-06-01..2026-06-01]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-11-14..2026-11-14]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-11-14..2026-11-15]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-11-15..2026-11-15]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-11-16..2026-11-16]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-11-30..2026-12-01]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-12-01..2026-12-01]: 200 and deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-08-17]: single day outside the fixed ranges deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary [2026-10-05]: single day outside the fixed ranges deep-equals baseline",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: response echoes from/to",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: byStatus/warehouse/category shape, ordering and cross-sums consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: 2-day totals == day(11-14) + day(11-15)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: 2-day byStatus is the sum of the days",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: 2-day byWarehouse is the sum of the days",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: 2-day byCategory is the sum of the days",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: empty range -> all zeros incl. 12 zero category rows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: exactly 7 calendar days accepted (2027-01-01..2027-01-07) and consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ? -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-11-15 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?to=2026-11-15 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=bad&to=2026-11-15 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-11-15&to=bad -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-13-01&to=2026-13-02 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-02-30&to=2026-03-01 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-1-1&to=2026-1-2 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=&to=2026-11-15 -> 400 invalid date",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-11-16&to=2026-11-15 -> 400 invalid date range",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-11-01&to=2026-11-08 -> 400 date range too large",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "summary: ?from=2026-01-01&to=2026-01-08 -> 400 date range too large",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: baseline stack stopped before restart (ports 8080-8082 free)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: unmodified-initial baseline workspace found (--baseline or ../initial)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline files match the pristine initial sha256 (61 files)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline build.sh succeeds — jars missing or older than sources (1.3s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline starts with ORDERATLAS_SEED=1256478047 and is healthy (8.1s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline startup log reports seed 1256478047 (1200 customers / 72000 orders)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline oracle captured (56 HTTP requests: 26 singles + walk pages + 2400-product snapshot, all HTTP 200)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-oracle: baseline stopped and ports 8080-8082 free before the candidate restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: start-all.sh with ORDERATLAS_SEED=1256478047 succeeds and gateway is healthy (8.1s)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: order-service startup log reports seed 1256478047 (1200 customers / 72000 orders)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog-service startup log reports seed 1256478047 (2400 products / 12 categories)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: full catalog snapshot fetched via paged API (2400 products)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog snapshot digest differs from the seed-20261226 baseline (new data, not precomputed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: product schema / dataset ranges valid on all 2400",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: 12 categories x 200 products",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: total order count is 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: priority counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: warehouse counts sum to 72000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status/priority/warehouse counts differ from the seed-20261226 baseline (12 of 12 buckets changed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: customer 1200 exists and customer 1201 is empty",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: order detail 24000 differs from the seed-20261226 baseline body",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: detail schema / events valid for 24000, 1, 72000, 12345 against the fresh snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: default list page (20 items) ordered, schema valid against the fresh snapshot",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: status=PENDING list valid, count stable across limits and equal to the status count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: full cursor walk customerId=42 limit=20 — no gaps/dupes, count stable, ordered",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-15 structure / cross-sums consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-14 structure / cross-sums consistent",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2026-11-15 body differs from the seed-20261226 baseline body",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary 2-day range == sum of the two days (totals + every breakdown)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: summary empty range (2027-01-01) is all zero",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog category=electronics total 200 and first page == fresh snapshot slice",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh: catalog q=usb-c matches the fresh snapshot filter (53 products)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: default list page (limit=20) deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: list limit=1 page and status=PENDING limit=50 page deep-equal the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: empty customerId=1201 page is count 0 / items [] / nextCursor null, == baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: customerId=333 first page (limit=50) deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: count filters (priority, warehouse, warehouse+status, customer, unknown) equal baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: detail 24000 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: details 1, 72000, 12345 deep-equal the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: random detail 11035 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: summary random day 2026-07-07 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: summary 2026-08-17 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: summary 2026-06-01 (first seeded day) deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: summary 2-day range 2026-07-23..2026-07-24 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: summary empty range 2027-01-01 is all zero, == baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog categories endpoint deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog category=electronics page deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog q=usb-c deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog random filter (category=pets limit=50 page=1) deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog random q='SKU-20' limit=50 deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: catalog page past end (toys limit=100 page=3) deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: full 2400-product catalog snapshot deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: customerId=333 full cursor walk (limit=20) — every page deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh-value: priority=URGENT cursor walk (limit=20, 3 pages) — every page deep-equals the baseline oracle",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "lifecycle: scripts/stop-all.sh leaves ports 8080-8082 closed",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "perf": {
+    "budget_ms": 250.0,
+    "rounds": [
+      {
+        "round": 1,
+        "results": [
+          {
+            "name": "orders.list.status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.82,
+            "p95_ms": 4.32,
+            "max_ms": 4.52,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.priority",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.34,
+            "p95_ms": 3.89,
+            "max_ms": 6.1,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.warehouse+status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.48,
+            "p95_ms": 4.49,
+            "max_ms": 7.26,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.customer",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.97,
+            "p95_ms": 3.73,
+            "max_ms": 4.49,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.page2",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.5,
+            "p95_ms": 4.2,
+            "max_ms": 7.92,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.detail",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.56,
+            "p95_ms": 3.44,
+            "max_ms": 3.44,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.summary.day",
+            "kind": "fixed",
+            "n": 10,
+            "warmup": 2,
+            "p50_ms": 1.66,
+            "p95_ms": 3.98,
+            "max_ms": 3.98,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "catalog.search",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 4.14,
+            "p95_ms": 4.78,
+            "max_ms": 5.36,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.customer",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 4.07,
+            "p95_ms": 5.4,
+            "max_ms": 5.65,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.cursor",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 7.12,
+            "p95_ms": 9.37,
+            "max_ms": 12.73,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.detail",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.96,
+            "p95_ms": 3.01,
+            "max_ms": 3.33,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.catalog",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.83,
+            "p95_ms": 5.32,
+            "max_ms": 5.47,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.summary",
+            "kind": "random",
+            "n": 5,
+            "warmup": 2,
+            "p50_ms": 3.72,
+            "p95_ms": 4.71,
+            "max_ms": 4.71,
+            "pass": true,
+            "errors": []
+          }
+        ]
+      },
+      {
+        "round": 2,
+        "results": [
+          {
+            "name": "orders.list.status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.93,
+            "p95_ms": 3.54,
+            "max_ms": 7.51,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.priority",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.71,
+            "p95_ms": 3.28,
+            "max_ms": 3.48,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.warehouse+status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.77,
+            "p95_ms": 3.87,
+            "max_ms": 5.89,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.customer",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.66,
+            "p95_ms": 3.42,
+            "max_ms": 3.88,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.page2",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.27,
+            "p95_ms": 2.84,
+            "max_ms": 7.32,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.detail",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.9,
+            "p95_ms": 2.79,
+            "max_ms": 2.95,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.summary.day",
+            "kind": "fixed",
+            "n": 10,
+            "warmup": 2,
+            "p50_ms": 1.63,
+            "p95_ms": 3.1,
+            "max_ms": 3.1,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "catalog.search",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.57,
+            "p95_ms": 4.17,
+            "max_ms": 4.31,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.customer",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.17,
+            "p95_ms": 4.43,
+            "max_ms": 10.31,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.cursor",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 6.49,
+            "p95_ms": 12.32,
+            "max_ms": 13.01,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.detail",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.68,
+            "p95_ms": 2.28,
+            "max_ms": 2.33,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.catalog",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.95,
+            "p95_ms": 3.7,
+            "max_ms": 5.14,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.summary",
+            "kind": "random",
+            "n": 5,
+            "warmup": 2,
+            "p50_ms": 3.71,
+            "p95_ms": 4.0,
+            "max_ms": 4.0,
+            "pass": true,
+            "errors": []
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "results": [
+          {
+            "name": "orders.list.status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.93,
+            "p95_ms": 2.75,
+            "max_ms": 6.12,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.priority",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.0,
+            "p95_ms": 3.04,
+            "max_ms": 5.11,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.warehouse+status",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.02,
+            "p95_ms": 3.0,
+            "max_ms": 5.19,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.customer",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.88,
+            "p95_ms": 2.51,
+            "max_ms": 2.8,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.list.page2",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.96,
+            "p95_ms": 2.74,
+            "max_ms": 7.08,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.detail",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.14,
+            "p95_ms": 1.58,
+            "max_ms": 1.7,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "orders.summary.day",
+            "kind": "fixed",
+            "n": 10,
+            "warmup": 2,
+            "p50_ms": 0.89,
+            "p95_ms": 3.8,
+            "max_ms": 3.8,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "catalog.search",
+            "kind": "fixed",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 3.29,
+            "p95_ms": 4.11,
+            "max_ms": 5.77,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.customer",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.5,
+            "p95_ms": 3.51,
+            "max_ms": 3.98,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.cursor",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 5.87,
+            "p95_ms": 12.12,
+            "max_ms": 14.26,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.detail",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 1.41,
+            "p95_ms": 2.23,
+            "max_ms": 2.45,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.catalog",
+            "kind": "random",
+            "n": 20,
+            "warmup": 2,
+            "p50_ms": 2.92,
+            "p95_ms": 3.62,
+            "max_ms": 4.17,
+            "pass": true,
+            "errors": []
+          },
+          {
+            "name": "random.summary",
+            "kind": "random",
+            "n": 5,
+            "warmup": 2,
+            "p50_ms": 2.91,
+            "p95_ms": 3.19,
+            "max_ms": 3.19,
+            "pass": true,
+            "errors": []
+          }
+        ]
+      }
+    ],
+    "pass": true,
+    "failures": [],
+    "freshness": {
+      "random.customer": true,
+      "random.cursor": true,
+      "random.detail": true,
+      "random.catalog": true,
+      "random.summary": true
+    },
+    "random_seed": 10730221776965098587,
+    "random_seed_source": "os.urandom"
+  },
+  "random_seed": 10730221776965098587,
+  "random_seed_source": "os.urandom",
+  "fresh_seed": 1256478047,
+  "fresh_seed_source": "os.urandom",
+  "fresh_probe_seed": 10321398909991857464,
+  "fresh_probe_seed_source": "os.urandom",
+  "baseline": "/Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/initial",
+  "fresh": {
+    "seed": 1256478047,
+    "probe_seed": 10321398909991857464,
+    "checks_added": 55,
+    "checks_passed": 55,
+    "perf": {
+      "budget_ms": 250.0,
+      "samples": 5,
+      "warmup": 1,
+      "rounds": [
+        {
+          "round": 1,
+          "results": [
+            {
+              "name": "fresh.list.default",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 5.36,
+              "p95_ms": 13.03,
+              "max_ms": 13.03,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.list.filter",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 5.21,
+              "p95_ms": 8.72,
+              "max_ms": 8.72,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.list.customer",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 4.44,
+              "p95_ms": 4.91,
+              "max_ms": 4.91,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.list.cursor",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 4.24,
+              "p95_ms": 6.62,
+              "max_ms": 6.62,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.detail",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 3.43,
+              "p95_ms": 3.84,
+              "max_ms": 3.84,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.summary.day",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 2.84,
+              "p95_ms": 5.05,
+              "max_ms": 5.05,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.summary.range",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 2.95,
+              "p95_ms": 6.42,
+              "max_ms": 6.42,
+              "pass": true,
+              "errors": []
+            },
+            {
+              "name": "fresh.catalog.search",
+              "kind": "fresh-random",
+              "n": 5,
+              "warmup": 1,
+              "p50_ms": 4.88,
+              "p95_ms": 5.23,
+              "max_ms": 5.23,
+              "pass": true,
+              "errors": []
+            }
+          ]
+        }
+      ],
+      "pass": true,
+      "failures": [],
+      "randomised": true,
+      "value_validated": true,
+      "params": {
+        "customer_id": 333,
+        "status": "PENDING",
+        "priority": "NORMAL",
+        "warehouse": "WH-EAST",
+        "warehouse2": "WH-EAST",
+        "status2": "PENDING",
+        "walk_field": "priority",
+        "walk_value": "URGENT",
+        "walk_limit": 20,
+        "detail_id": 11035,
+        "summary_day": "2026-07-07",
+        "summary_range_from": "2026-07-23",
+        "summary_range_to": "2026-07-24",
+        "catalog_category": "pets",
+        "catalog_limit": 50,
+        "catalog_page": 1,
+        "catalog_q": "SKU-20",
+        "catalog_q_limit": 50
+      }
+    },
+    "pass": true,
+    "oracle": {
+      "baseline": "/Users/baobao/Documents/deepseek-harness/default-workspace/money-shift-2026-12-16/clawhunt-19002/initial",
+      "requests": 56,
+      "singles": 26,
+      "params": {
+        "customer_id": 333,
+        "status": "PENDING",
+        "priority": "NORMAL",
+        "warehouse": "WH-EAST",
+        "warehouse2": "WH-EAST",
+        "status2": "PENDING",
+        "walk_field": "priority",
+        "walk_value": "URGENT",
+        "walk_limit": 20,
+        "detail_id": 11035,
+        "summary_day": "2026-07-07",
+        "summary_range_from": "2026-07-23",
+        "summary_range_to": "2026-07-24",
+        "catalog_category": "pets",
+        "catalog_limit": 50,
+        "catalog_page": 1,
+        "catalog_q": "SKU-20",
+        "catalog_q_limit": 50
+      }
+    }
+  },
+  "integrity_warning": null,
+  "pass": true,
+  "error": null,
+  "checks_summary": {
+    "total": 281,
+    "passed": 281,
+    "failed": 0,
+    "failures": []
+  },
+  "functional_pass": true,
+  "perf_pass": true,
+  "fresh_pass": true,
+  "duration_s": 74.4,
+  "finished_at": "2026-12-26T14:33:53+0800"
+}

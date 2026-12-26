@@ -88,6 +88,14 @@ structural), performance PASS in **all 3 rounds**, **fresh-seed phase PASS**
 [`matrix.md`](../matrix.md).  (Round 1: 214 → 226 checks, worst p95 24.8 → 15.28 ms;
 the 211-check `--use-running` report above is kept as a historical artifact only.)
 
+**Round 3 full re-run after the fresh-seed VALUE oracle (281 checks)** — the round-3 verifier
+(`--baseline initial`; unmodified starter restarted with the same fresh seed; 22 fresh-value
+deep-equal checks + randomised value-validated fresh perf): **281/281 functional checks
+passed**, performance PASS in all 3 rounds, **fresh-seed phase PASS**; worst p95 **15.6 ms**
+(`random.cursor`). Full report and console log:
+[`verification-artifacts/r3-02-reference.json`](../verification-artifacts/r3-02-reference.json) ·
+[`.log`](../verification-artifacts/r3-02-reference.log).
+
 ### Extra checks (run against the reference tree before generating the patch)
 
 * **Response equivalence vs. the starter**: 192 request pairs to both stacks,

@@ -284,6 +284,22 @@ def main():
         golden["contract_test_sha256"] = hashlib.sha256(fh.read()).hexdigest()
     print("contract_test sha256:", golden["contract_test_sha256"])
 
+    # ---- sha256 of every pristine initial file (fresh-seed oracle pristineness) ----
+    # verify.py's fresh-seed phase runs the unmodified starter as the value
+    # oracle; these hashes refuse a --baseline tree that was patched.
+    initial_root = os.path.join(os.path.dirname(HERE), "initial")
+    bfiles = {}
+    for dirpath, dirnames, filenames in os.walk(initial_root):
+        dirnames[:] = [d for d in dirnames if d not in ("target", "run", ".git", "__pycache__")]
+        for fn in filenames:
+            if fn.endswith(".pyc") or fn == ".DS_Store":
+                continue
+            bp = os.path.join(dirpath, fn)
+            with open(bp, "rb") as fh:
+                bfiles[os.path.relpath(bp, initial_root)] = hashlib.sha256(fh.read()).hexdigest()
+    golden["baseline_initial_sha256"] = bfiles
+    print("baseline initial files hashed:", len(bfiles))
+
     # ---- catalog snapshot digest ------------------------------------------
     catalog = fetch_all_catalog(base)
     golden["catalog_total"] = 2400

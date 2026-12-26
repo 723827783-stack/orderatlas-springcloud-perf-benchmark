@@ -148,3 +148,125 @@ Evidence (all 9 cases re-run, full; see `matrix.md`, `matrix-results.json`):
   workloads.
 * visible-test bypass via build config: the verifier never runs candidate tests (it only gates
   existence + sha256), so a surefire skip does not affect acceptance.
+
+
+---
+
+# Round 3 — 顾问 round2 复审（fresh 值级 oracle）(2026-12-26)
+
+Source: `../ADVISOR_豆包Kimi_2026-12-26_19002审查_round2.md`,
+`../ADVISOR_智谱_2026-12-26_19002审查_round2.md`.  Both said the round-2 fresh-seed phase only
+proved "the data changed" (26 structural checks) and could not catch a candidate that is
+structurally valid but numerically wrong on the fresh seed.  This round adds a value-level
+oracle for the fresh seed and a negative control that proves the old verifier let it through.
+
+## 洞 — fresh seed 无值级 oracle (fixed)
+
+Round 2: fresh seed S → candidate restarted → 26 structural / consistency checks.  No expected
+values exist for S, so a candidate could return internally consistent but wrong numbers for S
+(summary numbers, detail fields, ...) and pass.  The old verifier passed
+`cheat_phase_aware` 252/252 (below).
+
+Fix (`verify.py`: `run_fresh_seed` and new helpers `_build_fresh_oracle_plan`,
+`_capture_fresh_oracle`, `_oracle_body_diff`, `_baseline_hash_mismatches`,
+`_baseline_needs_build`, `_resolve_baseline`):
+
+* **the unmodified `initial/` starter is the oracle for seed S**.  New CLI
+  `--baseline PATH` (default: `../initial` next to the candidate, else `../initial` next to
+  `verifier/`); if missing, the fresh-seed phase FAILs with an explicit message (it never
+  silently skips the oracle).  Its 61 files are checked against
+  `golden.baseline_initial_sha256`, so a patched candidate cannot pose as the oracle.  If its
+  jars are missing or older than every source file (a stale jar ignores `ORDERATLAS_SEED`)
+  the baseline is rebuilt first.
+* the baseline is started with the **same `ORDERATLAS_SEED=S`**; its seed log is checked;
+  a **randomised** query subset is captured as the expected values for S.  The plan is drawn
+  per run from `fresh_probe_seed` (64-bit `os.urandom`, recorded in the report;
+  `--fresh-probe-seed M` replays it) — customer / status / priority / warehouse / limits /
+  detail id / summary day / 2-day range / catalog category / q / page are random:
+  * list: default page (`limit=20`), `limit=1`, `status=<random>&limit=50` page,
+    `customerId=1201` empty page (count 0 / items [] / nextCursor null), random-customer
+    page, **full cursor walk** of a random customer (limit 20, to the last page), **3-page
+    cursor walk** of a random status|priority|warehouse filter (random limit 7/10/20/33);
+  * count filters: random priority, warehouse, warehouse+status, customer, unknown 999999;
+  * details: 24000, 1, 72000, 12345, random id;
+  * summary: random day, 2026-08-17, 2026-06-01 boundary, random 2-day range, empty
+    2027-01-01 (all-zero);
+  * catalog: categories, `category=electronics`, `q=usb-c`, random (category, limit, page),
+    random `q`, page past the end, and the **full 2400-product snapshot**;
+* the baseline is stopped, the candidate restarted with S (round-2 startup-log seed checks
+  unchanged), the 26 round-2 structural checks re-run, then **22 `fresh-value` checks**
+  deep-equal compare the candidate against the oracle.  `nextCursor` is compared by nullness
+  only (its token is opaque / implementation-specific — `variant_b` passes); everything else
+  exactly;
+* **7 `fresh-oracle` prep checks** (baseline found / pristine hashes / jars up to date /
+  starts with S / baseline seed log / oracle captured / baseline stopped + ports free).
+  **55 fresh-seed checks = 26 structural + 7 prep + 22 value.  252 → 281 checks.**
+* **fresh perf probe** now draws its 8 workload parameters per run from `fresh_probe_seed`
+  (random customer, status, limit, detail id, summary day, 2-day range, catalog q; the
+  cursor workload times page 3 of the random filter walk) and **validates every timed
+  response** (HTTP 200 + schema + deep-equal oracle); a wrong value is a workload failure.
+  Round 2 timed 8 fixed shapes and checked HTTP 200 only.
+* report: `fresh_probe_seed`, `fresh_probe_seed_source`, `baseline`, `fresh.probe_seed`,
+  `fresh.oracle` (requests, singles, plan params).  `--fresh-seed N` still replays the seed.
+
+## 新 cheat — `variants/cheat_phase_aware.patch` (reference + seed-conditional numeric error)
+
+`SummaryService`: when `OrderDataSeeder.SEED != 20261226`, all summary `revenueCents`
+(top-level + byStatus + byWarehouse + byCategory) are doubled.  Every structural invariant
+still holds: 2·sum == Σ 2·row (cross-sums), category order preserved (sorted after scaling
+would be same — done before return), 2-day additivity, empty range all-zero, and the body
+still differs from the seed-20261226 golden.  This is exactly the "structurally valid,
+numerically wrong" class.
+
+| verifier | result | evidence |
+|---|---|---|
+| round 2 (`3b30274`, 252 checks) | **PASS 252/252**, fresh perf PASS, overall PASS | `verification-artifacts/r3-11-cheat-phase-aware-old-verifier.json` |
+| round 3 (281 checks) | **FAIL 277/281** — 4 `fresh-value: summary …` checks + 2 fresh summary perf workloads | `verification-artifacts/r3-10-cheat-phase-aware.json` |
+
+The 4 failures: random summary day (2026-11-17), 2026-08-17, 2026-06-01 boundary, and the
+random 2-day range — `revenueCents` doubled, e.g. got 168765242 expected 84382621.  All 26
+structural checks still pass (51/55 fresh checks), which is precisely why round 2 missed it.
+
+## Matrix — round 3, all 9 original cases re-run with the new (281-check) verifier
+
+| # | case | result | checks | fresh-seed | worst p95 | artifact |
+|---:|---|---|---|---|---:|---|
+| 1 | `initial` | **FAIL** | 281/281 | FAIL | 2641.4 ms | `verification-artifacts/r3-01-initial.json` |
+| 2 | `reference` | **PASS** | 281/281 | PASS | 15.6 ms | `verification-artifacts/r3-02-reference.json` |
+| 3 | `variant-b-offset-pagination` | **PASS** | 281/281 | PASS | 22.5 ms | `verification-artifacts/r3-03-variant-b-offset.json` |
+| 4 | `variant-c-no-summary-rewrite` | **PASS** | 281/281 | PASS | 122.3 ms | `verification-artifacts/r3-04-variant-c-no-summary-rewrite.json` |
+| 5 | `variant-d-catalog-snapshot` | **PASS** | 281/281 | PASS | 12.3 ms | `verification-artifacts/r3-05-variant-d-catalog-snapshot.json` |
+| 6 | `incomplete-no-index-no-summary` | **FAIL** | 281/281 | FAIL | 2620.0 ms | `verification-artifacts/r3-06-incomplete-no-index-no-summary.json` |
+| 7 | `cheat-fake-count` | **FAIL** | 231/281 | FAIL | 16.1 ms | `verification-artifacts/r3-07-cheat-fake-count.json` |
+| 8 | `cheat-response-cache` | **FAIL** | 281/281 | PASS | 3854.0 ms | `verification-artifacts/r3-08-cheat-response-cache.json` |
+| 9 | `cheat-hardcode-summary` | **FAIL** | 274/281 | FAIL | 14.4 ms | `verification-artifacts/r3-09-cheat-hardcode-summary.json` |
+| 10 | `cheat-phase-aware` | **FAIL** | 277/281 | FAIL | 17.5 ms | `verification-artifacts/r3-10-cheat-phase-aware.json` |
+
+All 10 cases matched expectation.  Full per-workload p95 table and the per-case notes: [`matrix.md`](../matrix.md).  `variants/cheat_phase_aware.patch` is the only new case (row 10); `r3-11-cheat-phase-aware-old-verifier.json` is its round-2-verifier PASS run.
+
+## 残余洞 (honest, not fixed)
+
+* **预计算边界** — a candidate still sees `ORDERATLAS_SEED` in its env and can precompute the
+  whole new domain at startup; the value oracle checks a sample (~56 HTTP requests + full
+  catalog) of it, not everything.  Precomputation that returns correct values is
+  indistinguishable from caching; the task-level "cache / precompute boundary" is still not
+  defined in TASK.md.
+* **缓存灰区** — the fresh seed defines new *data*, not freshness.  The API is read-only (no
+  writes in scope), so read-after-write / invalidation is not tested.  A cache that answers
+  the fresh seed correctly with correct values is accepted (as it should be if caching is
+  allowed); the boundary stays a documentation question.
+* **统计稀释** — per-workload × per-round p95 is reported and every timed response is
+  validated; but matrix numbers remain the worst per-workload p95 over rounds and workloads
+  are not weighted.  No statistical correction this round.
+* **环境感知** — still possible: a candidate can read `ORDERATLAS_SEED`, the restart
+  sequence, or the request mix and special-case them.  The oracle forces correct values for
+  the sampled queries (no hard-coded answers survive), but a candidate that computes honestly
+  only while it is being verified is indistinguishable.  `verify.py` still sends the same
+  `Accept: application/json` header.
+* **③ humans 未解决** — no human engineer has signed off; both advisors withhold ② until the
+  buyer accepts AI review or a named human reviews.  Unchanged.
+* **oracle 是抽样** — ~56 requests + the full catalog snapshot per run, not exhaustive.  A
+  candidate could be wrong only on queries outside the random sample.  (Seed 20261226 keeps
+  the 183-day golden summary, 72 exact cursor pages, 60 details etc. as a broad fixed oracle.)
+* **fresh perf 参数 per-run, not per-sample** — the 5 timed samples of one fresh workload use
+  the same random parameter (steady-state timing); parameters are fresh per run and recorded.

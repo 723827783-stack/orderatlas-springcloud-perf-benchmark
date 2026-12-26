@@ -14,8 +14,16 @@ Black-box verification of a candidate workspace against `initial/docs/API.md`
 ## Usage
 
 ```bash
-python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json] [--quick] [--seed N] [--fresh-seed N] [--no-fresh-seed]
+python3 verifier/verify.py --repo <candidate-workspace> --baseline <unmodified-initial> \
+        [--json-out report.json] [--quick] [--seed N] [--fresh-seed N] [--fresh-probe-seed M] [--no-fresh-seed]
 ```
+
+`--baseline` is the **unmodified `initial/` starter** used as the fresh-seed value
+oracle.  Default: `../initial` next to the candidate, else `../initial` next to
+`verifier/`; if neither exists the fresh-seed phase FAILs with an explicit message.
+The baseline is checked against the `golden.baseline_initial_sha256` manifest (61
+files) so a patched candidate cannot pose as the oracle; if its jars are missing or
+older than any source file it is built first, then started with the fresh seed.
 
 * exit **0 = PASS**, **1 = FAIL**. PASS requires all functional checks to pass **and**
   every fixed + randomised workload's p95 ≤ 250 ms in **all 3 rounds**.
@@ -40,9 +48,10 @@ python3 verifier/verify.py --repo <candidate-workspace> [--json-out report.json]
   `verifier/` or `golden.json` is found inside or next to the candidate tree — see
   "Grading isolation" below.
 
-## Correctness checks (252 checks on the initial starter, all pass)
+## Correctness checks (281 checks on the initial starter, all pass)
 
-The 226 golden/semantic checks below plus the 26 fresh-seed structural checks.
+The 226 golden/semantic checks below plus the 55 fresh-seed checks (26 structural +
+7 oracle-preparation + 22 value-level).
 
 * **lifecycle / http**: scripts present, ports free, build + start succeed, gateway and both
   backends report `UP`, JSON content-type, `{"error": ...}` error bodies.
@@ -88,42 +97,65 @@ The 226 golden/semantic checks below plus the 26 fresh-seed structural checks.
   list; line items ↔ catalog snapshot; summary day additivity; every randomised workload
   validates each timed response against golden/derived expectations (see below).
 
-## Fresh-seed phase (round 2, 2026-12-26) — 26 checks
+## Fresh-seed phase (round 3, 2026-12-26) — 55 checks: 26 structural + 7 oracle-prep + 22 VALUE
 
-Closes the "finite parameter space fully precomputed" hole (a candidate could precompute
-answers for the fixed seed 20261226 / 1,200 customers × 183 days and still pass every
-random workload).  After the golden run the verifier:
+Round 2 closed the "finite parameter space fully precomputed" hole structurally (new seed =>
+new data).  Round 3 closes the remaining "**structurally valid but numerically wrong**" hole
+with a **value-level oracle for the fresh seed**.
 
-1. stops the stack and restarts the same candidate with `ORDERATLAS_SEED=<fresh>` — a random
-   31-bit seed, recorded as `fresh_seed` / `fresh_seed_source`, never 20261226;
-2. waits until both seeders' startup log line reports the new seed (health can be UP before
-   an ApplicationRunner finishes seeding);
-3. runs **26 structural / consistency checks** on the new dataset.  No golden body from
-   seed 20261226 is compared (it would be wrong for another seed):
-   * **new data is really there**: catalog digest differs from baseline; at least one of the
-     13 status/priority/warehouse count buckets differs; `/api/orders/24000` detail body
-     differs; the 2026-11-15 summary body differs; both startup logs report the new seed;
-   * **structure/consistency on fresh data**: catalog 2400 products / 12×200 / schema;
-     order total 72000; status / priority / warehouse counts each sum to 72000; customer
-     boundary (1200 exists, 1201 empty); default list page (20) schema + ordering; the
-     `status=PENDING` list with count stable across limits; a full cursor walk
-     (`customerId=42`, limit=20) with no gaps/dupes and stable count; detail schema/events
-     for four ids; summary structure for two days, 2-day additivity, all-zero empty range;
-     catalog category and `q` filters recomputed from the fresh snapshot;
-4. runs a **reduced performance probe** on the fresh data: the 8 fixed workload shapes,
-   1 round × 5 samples (`--quick`: 3), 1 warm-up, p95 ≤ 250 ms.  `fresh_pass` is a
-   separate gate: overall PASS = `functional_pass` + `perf_pass` + `fresh_pass`
-   (`--no-perf` skips both perf gates, debug only).
+How it runs (default on; after the seed-20261226 functional + perf phase):
 
-A candidate that returns precomputed 20261226 answers for a new seed fails the "differs"
-checks and the fresh-snapshot consistency checks (e.g. its line items would not match the
-new catalogue).  A candidate that ignores `ORDERATLAS_SEED` fails the seed-log and
-"differs" checks.  `--fresh-seed N` replays a recorded fresh seed; `--no-fresh-seed`
-skips the phase (debug only — not an acceptance result).
+1. stops the candidate stack, resolves `--baseline` (the **unmodified `initial/`**), checks
+   its 61 files against `golden.baseline_initial_sha256`, and (re)builds it if its jars are
+   missing or older than any source file (a stale jar ignores `ORDERATLAS_SEED`);
+2. starts that baseline with **`ORDERATLAS_SEED=<fresh>`** (random 31-bit seed, never
+   20261226, recorded as `fresh_seed` / `fresh_seed_source`), waits until its seeders' log
+   line reports the seed;
+3. captures a **randomised** query subset from the baseline as the expected values for this
+   seed — the plan is drawn per run from `fresh_probe_seed` (64 bits from `os.urandom`,
+   recorded; `--fresh-probe-seed M` replays it):
+   * list: default page (`limit=20`), `limit=1`, filtered page (`status=<random>&limit=50`),
+     empty customer `customerId=1201` (count 0 / items [] / nextCursor null), random
+     customer page, **full cursor walk** of a random customer (limit 20, to the last page),
+     and a **3-page cursor walk** of a random (status|priority|warehouse) filter at a random
+     limit (7/10/20/33);
+   * counts: random priority, warehouse, warehouse+status combination, random customer,
+     unknown customer 999999;
+   * detail: 24000, 1, 72000, 12345, and a random order id;
+   * summary: a random single day, 2026-08-17, the 2026-06-01 boundary, a random 2-day range,
+     and the empty range 2027-01-01 (must be all-zero);
+   * catalog: categories endpoint, `category=electronics`, `q=usb-c`, a random
+     (category, limit, page) slice, a random `q` slice, a page past the end, and the **full
+     2400-product snapshot**;
+4. stops the baseline, restarts the **same candidate** with the same seed (the candidate's
+   startup logs must report the new seed, exactly as in round 2), re-runs the **26 structural
+   / consistency checks** from round 2, then **deep-equal compares 22 value checks** against
+   the captured baseline oracle.  `nextCursor` is compared by **nullness only** (its token is
+   opaque and implementation-specific); every other field is compared exactly;
+5. runs a **randomised, value-validated reduced perf probe** on the fresh data: 8 workloads
+   (list default / filtered / customer / page-3 cursor, random detail, random summary day,
+   random 2-day summary range, random catalog `q`) with parameters drawn from
+   `fresh_probe_seed`; 1 round × 5 samples (`--quick`: 3), 1 warm-up, p95 ≤ 250 ms.  Every
+   timed response is checked for HTTP 200, schema and deep-equality with the oracle; a
+   mismatch / error / timeout fails the workload (hence `fresh_pass`).
 
-The starter's seeders read the env var: `OrderDataSeeder.SEED` / `CatalogSeeder.SEED`
-default to `20261226` and become `Long.parseLong(ORDERATLAS_SEED)` when set.  This is
-part of the solver contract (TASK.md constraint 5): keep the env override working.
+`fresh_pass` is a separate gate: overall PASS = `functional_pass` + `perf_pass` +
+`fresh_pass`.  `--fresh-seed N` replays the seed; `--fresh-probe-seed M` replays the oracle
+query plan; `--no-fresh-seed` skips the phase (debug only).
+
+Why it matters: `variants/cheat_phase_aware.patch` is the reference solution with a
+seed-conditional numeric error (on any seed ≠ 20261226 all summary `revenueCents` are
+doubled, keeping every cross-sum / ordering / additivity invariant).  It passes the
+**round-2** verifier **252/252 + fresh perf PASS = overall PASS** (recorded in
+`verification-artifacts/r3-11-cheat-phase-aware-old-verifier.json`), and fails the
+**round-3** verifier: **277/281**, the 4 fresh summary value checks + both fresh summary
+perf workloads fail (`r3-10-cheat-phase-aware.json`).
+
+Limits (honest): the oracle is the unmodified starter itself, so a candidate that behaved
+identically to it is by definition correct; the oracle subset is a sample (≈56 HTTP
+requests + full catalog), not every possible query; and a candidate could still special-case
+`ORDERATLAS_SEED`/the restart phase if it can detect them (environment awareness).  See
+`reviews/HARDENING_2026-12-26.md` "Round 3".
 
 ## Grading isolation — do NOT grade from this repo as-is
 
@@ -167,32 +199,32 @@ zeros elsewhere fails the 183-day `random.summary` deep-equality and the two det
 non-baseline day checks (`variants/cheat_hardcode_summary.patch`).  Data-change cheats fail
 the catalog digest / golden details / summary.
 
-## Baseline result on `initial/` (round-2 full run with fresh-seed phase, 2026-12-26, 529 s)
+## Baseline result on `initial/` (round-3 full run with the fresh-seed value oracle, 2026-12-26, 500 s)
 
 ```
-functional checks: 252/252 passed
+functional checks: 281/281 passed
 performance: FAIL        (exit 1)
-fresh-seed: FAIL         (26/26 structural checks pass; fresh perf probe misses the budget)
+fresh-seed: FAIL         (55/55 fresh checks pass — the starter is the oracle itself; the randomised fresh perf probe misses the budget)
 ```
 
-p95 per round (ms) — budget 250 (main seed-20261226 phase; machine load avg ≈ 7–10 during this rerun):
+p95 per round (ms) — budget 250 (main seed-20261226 phase):
 
 | workload | R1 | R2 | R3 | result |
 |---|---:|---:|---:|---|
-| orders.list.status | 394.4 | 466.2 | 1225.4 | FAIL |
-| orders.list.priority | 378.0 | 348.4 | 383.1 | FAIL |
-| orders.list.warehouse+status | 385.6 | 355.6 | 411.1 | FAIL |
-| orders.list.customer | 347.2 | 422.1 | 445.3 | FAIL |
-| orders.list.page2 | 357.1 | 462.4 | 502.6 | FAIL |
-| orders.detail | 2.2 | 2.6 | 1.9 | PASS |
-| orders.summary.day | 2467.0 | 2910.9 | 2860.3 | FAIL |
-| catalog.search | 2.8 | 2.4 | 5.0 | PASS |
-| random.customer | 348.1 | 423.5 | 424.6 | FAIL |
-| random.cursor | 363.8 | 407.0 | 449.6 | FAIL |
-| random.detail | 15.2 | 21.3 | 16.2 | PASS |
-| random.catalog | 3.4 | 2.5 | 5.8 | PASS |
-| random.summary | 2470.7 | 8007.3 | 2721.1 | FAIL |
+| orders.list.status | **401.1** | **362.2** | **363.1** | FAIL |
+| orders.list.priority | **383.5** | **354.0** | **353.8** | FAIL |
+| orders.list.warehouse+status | **467.8** | **356.8** | **361.8** | FAIL |
+| orders.list.customer | **359.4** | **351.9** | **352.3** | FAIL |
+| orders.list.page2 | **368.0** | **358.3** | **358.0** | FAIL |
+| orders.detail | 1.8 | 1.7 | 1.7 | PASS |
+| orders.summary.day | **2467.8** | **2475.5** | **2420.5** | FAIL |
+| catalog.search | 3.3 | 2.1 | 1.8 | PASS |
+| random.customer | **364.6** | **362.4** | **353.3** | FAIL |
+| random.cursor | **368.2** | **388.3** | **375.3** | FAIL |
+| random.detail | 15.6 | 14.8 | 16.7 | PASS |
+| random.catalog | 3.3 | 2.0 | 2.1 | PASS |
+| random.summary | **2404.7** | **2641.4** | **2560.4** | FAIL |
 
-Fresh-seed phase on `initial/`: `fresh_seed` 1342267724; 26/26 structural checks pass; the fresh perf
-probe fails (as expected — the starter is slow on the new dataset too).
+Fresh-seed phase on `initial/`: `fresh_seed` 1361228443; `fresh_probe_seed` 8177656516508154317; 55/55 fresh checks pass
+(the unmodified starter is the oracle itself); the randomised fresh perf probe fails, as expected.
 Full per-check details and all sample data: `initial-report.json`; console: `initial-run.txt`.
