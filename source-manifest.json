@@ -3,7 +3,7 @@
   "project": "clawhunt-19002-orderatlas",
   "problem": "ClawHunt #19002 \u2014 OrderAtlas: Spring Cloud microservice order-fulfilment API performance optimisation (Java 21 \u00b7 Spring Boot 3.3.5 \u00b7 Spring Cloud 2023.0.3 \u00b7 H2)",
   "repository": "https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark",
-  "generated_at": "2026-12-26T02:40:08Z",
+  "generated_at": "2026-12-26T02:40:11Z",
   "license": "MIT",
   "license_file": "LICENSE",
   "copyright": "Copyright (c) 2026 OrderAtlas Benchmark Authors",
@@ -27,7 +27,7 @@
     "reason": "source-manifest.json is the manifest itself; verification-log.txt, verification-artifacts/*.json|*.log|*.txt and matrix-results.json are generated evidence reproducible by re-running verifier/verify.py; verifier/initial-report.json + verifier/initial-run.txt are the baseline-run report (byte-identical copies live in verification-artifacts/); solution/verifier-report.json and solution/bench-3rounds.json are measurement outputs reproducible by re-running the verifier / bench.py; initial/*/target/* are Maven build outputs and initial/run/* is local runtime state (logs, pids) \u2014 both already listed in .gitignore; .git/.venv/.idea/.vscode/__pycache__ and *.pyc/.DS_Store are local artefacts. None of the excluded files are authored source: every authored file is listed above."
   },
   "file_count": 87,
-  "total_bytes": 1155121,
+  "total_bytes": 1155152,
   "files": [
     {
       "path": ".gitignore",
@@ -37,8 +37,8 @@
     },
     {
       "path": "BUYER_START_HERE.md",
-      "sha256": "de3d6ed73f95b3f8169a3c33e5976719142673da20f4d9a55b5e57f6c21a72c0",
-      "size": 12365,
+      "sha256": "62f3b73a1e601d199f182441bdc0eff03f874231f5478a5dafd2eb1e5c53e407",
+      "size": 12396,
       "role": "docs"
     },
     {
