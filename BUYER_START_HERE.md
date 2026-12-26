@@ -8,7 +8,7 @@ functionally correct but **≈ 0.49–0.59 s** and **≈ 3.7–3.8 s** p95 on th
 dataset, against a **250 ms** budget. Repository:
 https://github.com/723827783-stack/orderatlas-springcloud-perf-benchmark
 
-**Current code / verifier commit:** `0bb6c29c6c1a201a7a09ed07c7572666b89712c9` — the lead fills this with the
+**Current code / verifier commit:** `8956d036b5c7c8d2dfb3e916fc88d5ff5282de1b` — the lead fills this with the
 delivery commit hash after committing. `git rev-parse HEAD`; if the hash was
 filled in a later docs-only commit, `git log -1 -- BUYER_START_HERE.md` shows
 that follow-up commit and the delivery commit is its parent. If the line above
